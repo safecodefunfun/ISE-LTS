@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QDir>
+#include <QIcon>
 #include <QLockFile>
 #include <QMessageBox>
 #include "MainWindow.h"
@@ -9,6 +10,7 @@ int runSelfTest();
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.svg")));
     app.setOrganizationName("ISE-LTS");
     app.setApplicationName("ISE-LTS");
     app.setApplicationVersion("0.6.0");

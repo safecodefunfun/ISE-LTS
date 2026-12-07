@@ -7,5 +7,6 @@
     <file alias="stop-build.svg">icons/stop-build.svg</file>
     <file alias="flash-bit.svg">icons/flash-bit.svg</file>
     <file alias="flash-platform.svg">icons/flash-platform.svg</file>
+    <file alias="appicon.svg">appicon.svg</file>
   </qresource>
 </RCC>

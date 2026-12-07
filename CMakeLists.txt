@@ -47,6 +47,7 @@ qt_add_executable(iselts WIN32
     src/BuildCache.h
     src/SelfTest.cpp
     resources/icons.qrc
+    resources/appicon.rc
 )
 
 target_link_libraries(iselts PRIVATE Qt6::Widgets)

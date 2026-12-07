@@ -103,9 +103,9 @@ TimingSummary parseTiming(const QString &text)
 {
     TimingSummary t;
     static const QRegularExpression constraintRe(
-        "constraint PERIOD ([\\d.]+) ns on (\\w+): (\\w+) \\(period ([\\d.]+) ns, slack ([-\\d.]+) ns\\)");
+        "constraint PERIOD ([\\d.]+) ns on (\\w+): (NOT MET|met|not met) \\(period ([\\d.]+) ns, slack ([-\\d.]+) ns\\)");
     static const QRegularExpression clockRe("clock (\\w+): minimum period ([\\d.]+) ns \\(([\\d.]+) MHz\\)");
-    static const QRegularExpression holdRe("hold, clock (\\w+): (\\w+), worst slack ([-\\d.]+) ns");
+    static const QRegularExpression holdRe("hold, clock (\\w+): (NOT MET|met|not met), worst slack ([-\\d.]+) ns");
     const auto c = constraintRe.match(text);
     if (c.hasMatch()) {
         t.valid = true;

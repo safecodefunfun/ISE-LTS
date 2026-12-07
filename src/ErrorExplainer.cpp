@@ -37,7 +37,7 @@ QString explainBuild(const QString &log)
         {"syntax error", "Verilog 语法错误",
          "代码写法不符合 Verilog 语法。双击日志中带“文件:行号”的错误行跳转到出错位置，"
          "常见原因：漏写分号、begin/end 不配对、信号名拼写错误、模块端口声明格式不对。"},
-        {"(module .* not found|unknown module|no such module)", "找不到模块",
+        {"(module .* not found|unknown module|no such module|not part of the design)", "找不到模块",
          "例化了一个不存在或未加入工程的模块。检查模块名拼写，并确认对应 .v 文件已通过"
          "“文件 → 添加 Verilog 源文件”加入工程。"},
         {"(multiple definition|already declared|redefin)", "重复定义",

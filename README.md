@@ -117,6 +117,12 @@ cmake --build build
 - **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程，输出 zip）。
 - **Linux 打包**：在装有 Qt6 的机器上 `bash scripts/package-linux.sh`（ldd 收集运行库 + xcb 平台插件，输出 tar.gz，附 `iselts.sh` 启动器）。
 
+## 测试
+
+- **MCP 多场景套件**：`cd mcp && node test-suite.mjs`（`--no-flash` 跳过实板），11 例覆盖正常设计 / 组合逻辑 / 时序违例 / 语法错误 / 缺失模块 / 缺引脚约束 / 不支持器件 / 板卡检测 / 实板烧录 / 器件不符拦截，当前 11/11 通过。
+- **MCP 闭环**：`npm test`（构建 → 状态 → 报告 → 检测 → 烧录）。
+- 测试记录与截图见 [docs/roadmap.md](docs/roadmap.md)。
+
 ## 范围边界
 
 本期支持 Verilog + BASYS2；不做仿真、HLS、VHDL、其他器件与云端协作（见需求文档业务范围）。

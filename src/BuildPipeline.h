@@ -35,6 +35,7 @@ private:
     void advanceStage(int next);
     void fail(const QString &reason);
     void finish(bool ok, const QString &summary);
+    void warnUnconstrainedPorts();
     QString expandTemplate(const QString &tpl) const;
 
     QProcess *m_process = nullptr;

@@ -6,6 +6,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
+#include <QSet>
 
 BuildPipeline::BuildPipeline(QObject *parent) : QObject(parent) {}
 
@@ -70,6 +72,7 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
     m_currentStage = Synthesize;
     emit logLine(tr("=== 开始构建：工程 %1 | 器件 %2 | 顶层 %3 ===")
                      .arg(project.name, project.device, project.topModule));
+    warnUnconstrainedPorts();
     emit logLine(QString("$ %1").arg(command));
     emit stageStarted(Synthesize, stageName(Synthesize));
 
@@ -101,6 +104,59 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
     if (!ProcessRunner::start(m_process, command, m_project.dir)) {
         onProcessFinished(-1);
     }
+}
+
+void BuildPipeline::warnUnconstrainedPorts()
+{
+    QString source;
+    for (const auto &s : m_project.sources) {
+        QFile f(s);
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text))
+            source += QString::fromUtf8(f.readAll()) + "\n";
+    }
+    const QRegularExpression moduleRe(
+        QString("module\\s+%1\\s*\\(([^;]*?)\\)\\s*;").arg(QRegularExpression::escape(m_project.topModule)),
+        QRegularExpression::DotMatchesEverythingOption);
+    const auto m = moduleRe.match(source);
+    if (!m.hasMatch())
+        return;
+
+    QSet<QString> constrained;
+    QFile ucf(m_project.primaryUcf());
+    if (ucf.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QString text = QString::fromUtf8(ucf.readAll());
+        const QRegularExpression locRe("NET\\s+\"([^\"]+)\"\\s+LOC");
+        auto it = locRe.globalMatch(text);
+        while (it.hasNext())
+            constrained.insert(it.next().captured(1));
+    }
+
+    QStringList missing;
+    const QRegularExpression nameRe("(\\w+)\\s*$");
+    const QRegularExpression rangeRe("\\[(\\d+):(\\d+)\\]");
+    for (const auto &chunk : m.captured(1).split(',')) {
+        const auto nm = nameRe.match(chunk.trimmed());
+        if (!nm.hasMatch())
+            continue;
+        const QString name = nm.captured(1);
+        auto range = rangeRe.match(chunk);
+        if (!range.hasMatch()) {
+            const QRegularExpression declRe(
+                QString("(?:input|output|inout)[^;]*?\\[(\\d+):(\\d+)\\][^;]*?\\b%1\\b").arg(name));
+            range = declRe.match(source);
+        }
+        if (range.hasMatch()) {
+            const int a = range.captured(1).toInt(), b = range.captured(2).toInt();
+            for (int i = qMin(a, b); i <= qMax(a, b); ++i)
+                if (!constrained.contains(QString("%1[%2]").arg(name).arg(i)))
+                    missing << QString("%1[%2]").arg(name).arg(i);
+        } else if (!constrained.contains(name)) {
+            missing << name;
+        }
+    }
+    if (!missing.isEmpty())
+        emit logLine(tr("[警告] 以下端口未在 UCF 中指定 LOC，工具链将随机分配引脚（板卡行为可能与预期不符）：%1")
+                         .arg(missing.join(", ")));
 }
 
 void BuildPipeline::advanceStage(int next)

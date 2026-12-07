@@ -43,10 +43,31 @@
 - [x] GitHub Releases 发布 v0.4.0（Windows 便携版）；Linux 打包脚本 `scripts/package-linux.sh`（ldd 收集运行库 + xcb 插件 + 启动器）
 - [x] VHDL 支持评估：silinx-fpga 的 WASM 工具链仅含 Yosys read_verilog 前端，VHDL 需 GHDL/Yosys 插件（原生编译），与纯 npm 免安装路线冲突；结论：本期不做，列入后续版本评估（需引入原生 Yosys+GHDL 或独立 VHDL 综合前端）
 
+## 测试记录（v0.4.0，11 例 MCP 套件 + GUI 验证）
+
+`mcp/test-suite.mjs` 可复跑（`node test-suite.mjs [--no-flash]`），11/11 通过：
+
+| 用例 | 场景 | 结果 |
+| --- | --- | --- |
+| T1 | 基线时序设计（blinky） | 构建成功，72,738 B，时序满足 |
+| T2 | 纯组合逻辑 4 位加法器（无时钟约束） | 构建成功，报告页正确处理无约束情形 |
+| T3 | PWM 呼吸灯 | 构建成功，时序满足 |
+| T4 | 时序违例（PERIOD 2 ns） | 违例被检出，报告页建立裕量红卡 -2.489 ns |
+| T5 | 语法错误（漏分号） | 构建拒绝 + 中文错误解释 |
+| T6 | 缺失模块 | 构建拒绝 + 「找不到模块」解释 |
+| T7 | 缺引脚 LOC | 工具链静默随机分配（特征记录）；应用构建前输出 [警告] |
+| T8 | 不支持器件 | 构建拒绝 |
+| T9 | 板卡检测 | Basys2-100 识别正常 |
+| T10 | 实板烧录 PWM | Programming succeeded |
+| T11 | 器件不符烧录（250E→100E 板） | djtgcfg 拦截（failed to set programming file） |
+
+测试驱动修复：① 时序报告 `NOT MET` 格式解析（原正则只匹配 `met`，违例时裕量误显 0）；② 错误解释补充 Yosys "not part of the design" 措辞；③ 新增构建前引脚约束检查警告（工具链对缺 LOC 不报错，属初学者陷阱）。
+
 ## 风险跟踪
 
 | 风险 | 对策 | 状态 |
 | --- | --- | --- |
 | Digilent USB 烧录兼容性 | 实板确诊板载 USB 非 FTDI，openFPGALoader 不适用；已回退 Digilent Adept（djtgcfg）并实板烧录成功 | ✅ 已解决 |
 | 开源时序模型覆盖为 ISE 子集 | 特性白名单，未验证特性拒绝生成 | M2 |
+| 缺 LOC 时工具链静默随机分配引脚 | 应用构建前解析顶层端口与 UCF 比对，输出 [警告] 列出未约束端口 | ✅ v0.4.0 |
 | 学期工期有限 | 严守业务范围，先闭环后优化 | 持续 |

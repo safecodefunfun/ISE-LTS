@@ -1,4 +1,4 @@
-# ISE(LTS) Windows 便携版打包
+﻿# ISE(LTS) Windows 便携版打包
 # 用法: powershell -File scripts/package-win.ps1 [-QtDir <Qt mingw_64 目录>]
 param(
     [string]$QtDir = "$env:USERPROFILE\Qt\6.8.3\mingw_64",
@@ -10,6 +10,11 @@ $exe = Join-Path $repo "build\iselts.exe"
 if (-not (Test-Path $exe)) { throw "先编译: cmake --build build" }
 
 $env:PATH = "$QtDir\bin;" + $env:PATH
+# windeployqt --compiler-runtime 需要 MinGW 运行库目录（Qt 安装树下的 Tools/mingw*_64/bin）
+$qtRoot = Split-Path (Split-Path $QtDir -Parent) -Parent
+$mingwBin = Get-ChildItem -Path (Join-Path $qtRoot "Tools") -Directory -Filter "mingw*_64" -ErrorAction SilentlyContinue |
+    Select-Object -First 1 | ForEach-Object { Join-Path $_.FullName "bin" }
+if ($mingwBin -and (Test-Path $mingwBin)) { $env:PATH = "$mingwBin;" + $env:PATH }
 $dist = Join-Path $repo "dist\ISE-LTS-$Version-win64"
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force $dist | Out-Null

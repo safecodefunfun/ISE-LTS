@@ -1,0 +1,5 @@
+# BASYS2 (XC3S100E / XC3S250E-CP132) example constraints
+NET "clk" LOC = "B8";
+NET "btn" LOC = "G12";
+NET "led" LOC = "M5";
+NET "clk" PERIOD = 20 ns;

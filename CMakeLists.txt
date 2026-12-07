@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.21)
+project(ISELTS VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+
+qt_add_executable(iselts WIN32
+    src/main.cpp
+    src/MainWindow.cpp
+    src/MainWindow.h
+    src/ProjectManager.cpp
+    src/ProjectManager.h
+    src/CodeEditor.cpp
+    src/CodeEditor.h
+    src/Highlighter.cpp
+    src/Highlighter.h
+    src/ToolchainSettings.cpp
+    src/ToolchainSettings.h
+    src/BuildPipeline.cpp
+    src/BuildPipeline.h
+    src/FlashManager.cpp
+    src/FlashManager.h
+)
+
+target_link_libraries(iselts PRIVATE Qt6::Widgets)
+
+install(TARGETS iselts BUNDLE DESTINATION . RUNTIME DESTINATION bin)

@@ -1,0 +1,8 @@
+{
+    "name": "blinky",
+    "device": "xc3s250e-cp132-4",
+    "topModule": "top",
+    "formatVersion": 1,
+    "sources": ["top.v"],
+    "constraints": ["basys2.ucf"]
+}

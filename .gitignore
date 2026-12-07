@@ -1,0 +1,7 @@
+build*/
+CMakeLists.txt.user
+*.o
+*.obj
+*.exe
+.vscode/
+.idea/

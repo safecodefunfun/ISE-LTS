@@ -40,6 +40,7 @@ private:
     QProcess *m_process = nullptr;
     ProjectData m_project;
     ToolchainConfig m_config;
+    QStringList m_logLines;
     int m_currentStage = -1;
     bool m_running = false;
     bool m_stopping = false;

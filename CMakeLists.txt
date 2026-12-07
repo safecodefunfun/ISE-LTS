@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ISELTS VERSION 0.3.0 LANGUAGES CXX)
+project(ISELTS VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,12 @@ qt_add_executable(iselts WIN32
     src/FlashManager.h
     src/ProcessRunner.cpp
     src/ProcessRunner.h
+    src/ReportData.cpp
+    src/ReportData.h
+    src/ReportWidget.cpp
+    src/ReportWidget.h
+    src/ErrorExplainer.cpp
+    src/ErrorExplainer.h
 )
 
 target_link_libraries(iselts PRIVATE Qt6::Widgets)

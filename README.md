@@ -4,9 +4,11 @@ BASYS2（Xilinx Spartan-3E：XC3S100E / XC3S250E-CP132）的 **Win11 / Linux 原
 
 ## 界面预览
 
-M2 真实构建：示例工程 blinky 生成 169,286 字节比特流，时序约束全部满足（222.8 MHz），报告页展示资源占用与时序：
+M4 报告可视化：构建成功后自动生成时序指标卡、器件资源占用条形图与关键路径延迟分布：
 
-![ISE(LTS) M2：真实构建成功与资源/时序报告](docs/screenshot-m2.png)
+![ISE(LTS) M4：报告总览](docs/screenshot-m4-report.png)
+
+![ISE(LTS) M4：关键路径分析](docs/screenshot-m4-path.png)
 
 ## 项目背景
 
@@ -30,11 +32,15 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | M1 | Qt 桌面端骨架：工程管理、Verilog/UCF 编辑器、构建流水线封装、烧录入口、日志/报告面板、错误行跳转、演示模式 | ✅ v0.1.0 |
 | M2 | 工具链实测联调：silinx-fpga 一体化流程打通，示例工程生成真实比特流；**实板烧录验证通过**（Basys2-100 / XC3S100E，72,738 字节，Programming succeeded） | ✅ v0.2.0 |
 | M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态；MCP 闭环含实板烧录 | ✅ v0.3.0 |
-| M4 | 时序报告可视化、资源占用图表、安装包发布（Win11 / Linux） | 计划中 |
+| M4 | 时序/资源可视化、关键路径分析、初学者错误解释、windeployqt 便携版打包与 GitHub Releases 发布 | ✅ v0.4.0 |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
 
-## 功能特性（M2）
+## 功能特性（M4）
+
+- **报告可视化**：构建成功后报告页自动生成三视图——总览（最大频率 / 最小时钟周期 / 建立与保持裕量指标卡 + 器件资源占用条形图 + 综合单元统计）、关键路径（按裕量升序选择路径，延迟分布色条图 + 逐段延迟明细表，数据来自 `paths.json`）、原始报告文本。
+- **错误解释**：构建 / 烧录失败时，日志末尾自动附加面向初学者的中文解释块，覆盖语法错误、模块缺失、位宽不匹配、引脚约束缺失、时序不满足、器件不符、工具链未就绪、板卡未连接等常见场景，并给出修复建议。
+- **视图菜单**：工程 / 输出面板可随时开关。
 
 - **工程管理**：新建 / 打开工程（`.ilsproj` JSON 格式），管理 Verilog 源文件与 UCF 引脚约束，设置顶层模块，目标器件默认 BASYS2（xc3s250e-cp132-4 / xc3s100e-cp132-4）。
 - **代码编辑**：Verilog / UCF 语法高亮、行号、当前行高亮、多标签编辑。
@@ -104,6 +110,12 @@ cmake --build build
 - 板卡：Digilent Basys2-100（XC3S100E-CP132），JTAG 链：器件 0 = XC3S100E（FPGA），器件 1 = XCF02S（平台 Flash）
 - 示例工程 blinky 按 `xc3s100e-cp132-4` 构建：72,738 字节，时序全满足（clk 最小周期 4.489 ns / 222.8 MHz）
 - GUI 与 MCP 两条路径均烧录成功（`Programming succeeded`）；设计行为：按住 BTN0（G12）时 LD0（M5）以约 3 Hz 闪烁（50 MHz 时钟 24 位分频），松开熄灭
+
+## 下载与打包
+
+- **Windows 便携版**：[GitHub Releases](https://github.com/safecodefunfun/ISE-LTS/releases) 下载 `ISE-LTS-<版本>-win64.zip`，解压即用（已含 Qt 运行库，无需安装 Qt）。
+- **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程，输出 zip）。
+- **Linux 打包**：在装有 Qt6 的机器上 `bash scripts/package-linux.sh`（ldd 收集运行库 + xcb 平台插件，输出 tar.gz，附 `iselts.sh` 启动器）。
 
 ## 范围边界
 

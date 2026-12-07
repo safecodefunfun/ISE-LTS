@@ -14,7 +14,9 @@ class QPlainTextEdit;
 class QLabel;
 class QProgressBar;
 class QAction;
+class QDockWidget;
 class CodeEditor;
+class ReportWidget;
 
 class MainWindow : public QMainWindow
 {
@@ -67,11 +69,13 @@ private:
     FlashManager m_flash;
 
     QTreeWidget *m_tree = nullptr;
+    QDockWidget *m_projectDock = nullptr;
+    QDockWidget *m_outputDock = nullptr;
     QTabWidget *m_editorTabs = nullptr;
     QTabWidget *m_bottomTabs = nullptr;
     QPlainTextEdit *m_buildLog = nullptr;
     QPlainTextEdit *m_flashLog = nullptr;
-    QPlainTextEdit *m_reportView = nullptr;
+    ReportWidget *m_report = nullptr;
     QLabel *m_statusLabel = nullptr;
     QLabel *m_deviceLabel = nullptr;
     QProgressBar *m_progress = nullptr;

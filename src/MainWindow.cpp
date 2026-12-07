@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 #include "CodeEditor.h"
+#include "ErrorExplainer.h"
 #include "Highlighter.h"
+#include "ReportWidget.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -81,6 +83,7 @@ void MainWindow::setupUi()
     setCentralWidget(m_editorTabs);
 
     auto *projectDock = new QDockWidget(tr("工程"), this);
+    m_projectDock = projectDock;
     m_tree = new QTreeWidget;
     m_tree->setHeaderLabels({tr("文件"), tr("类型")});
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -90,22 +93,24 @@ void MainWindow::setupUi()
     addDockWidget(Qt::LeftDockWidgetArea, projectDock);
 
     auto *outputDock = new QDockWidget(tr("输出"), this);
+    m_outputDock = outputDock;
+    outputDock->setMinimumHeight(180);
     m_bottomTabs = new QTabWidget;
     m_buildLog = new QPlainTextEdit;
     m_flashLog = new QPlainTextEdit;
-    m_reportView = new QPlainTextEdit;
-    for (auto *view : {m_buildLog, m_flashLog, m_reportView}) {
+    for (auto *view : {m_buildLog, m_flashLog}) {
         view->setReadOnly(true);
         QFont font("Consolas");
         font.setStyleHint(QFont::Monospace);
         font.setPointSize(10);
         view->setFont(font);
     }
+    m_report = new ReportWidget;
     m_buildLog->setToolTip(tr("双击含“文件:行号”的日志行可跳转到源码"));
     m_buildLog->viewport()->installEventFilter(this);
     m_bottomTabs->addTab(m_buildLog, tr("构建日志"));
     m_bottomTabs->addTab(m_flashLog, tr("烧录日志"));
-    m_bottomTabs->addTab(m_reportView, tr("资源 / 时序报告"));
+    m_bottomTabs->addTab(m_report, tr("资源 / 时序报告"));
     outputDock->setWidget(m_bottomTabs);
     addDockWidget(Qt::BottomDockWidgetArea, outputDock);
     resizeDocks({outputDock}, {220}, Qt::Vertical);
@@ -145,6 +150,10 @@ void MainWindow::setupMenus()
     m_stopAction = buildMenu->addAction(tr("停止构建"), QKeySequence(Qt::SHIFT | Qt::Key_F5), this, &MainWindow::stopBuild);
     m_stopAction->setEnabled(false);
 
+    auto *viewMenu = menuBar()->addMenu(tr("视图(&V)"));
+    viewMenu->addAction(m_projectDock->toggleViewAction());
+    viewMenu->addAction(m_outputDock->toggleViewAction());
+
     auto *toolsMenu = menuBar()->addMenu(tr("工具(&T)"));
     m_flashAction = toolsMenu->addAction(tr("烧录比特流"), QKeySequence(Qt::Key_F7), this, &MainWindow::flashBoard);
     toolsMenu->addAction(tr("检测板卡"), this, &MainWindow::detectBoard);
@@ -154,7 +163,7 @@ void MainWindow::setupMenus()
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     helpMenu->addAction(tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.3.0（M3 + 实板验证）</b><br>"
+            tr("<b>ISE(LTS) v0.4.0（M4）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
                "构建流程：silinx-fpga 一体化完成 Yosys(WASM) 综合 → nextpnr 布局布线 → 时序分析 → 比特流生成，Digilent Adept（djtgcfg）烧录。<br>"
                "工具链均为开源组件，路径与命令模板可在“工具链设置”中配置。"));
@@ -428,7 +437,7 @@ void MainWindow::startBuild()
     }
     saveAllFiles();
     m_buildLog->clear();
-    m_reportView->clear();
+    m_report->clear();
     m_bottomTabs->setCurrentWidget(m_buildLog);
     m_progress->setVisible(true);
     m_progress->setValue(0);
@@ -465,32 +474,19 @@ void MainWindow::onBuildFinished(bool ok, const QString &summary)
     setBuildActionsEnabled(true);
     m_statusLabel->setText(ok ? tr("构建成功") : tr("构建失败"));
     statusBar()->showMessage(summary, 10000);
-    if (ok)
+    if (ok) {
         loadReport();
+    } else {
+        const QString explanation = ErrorExplainer::explainBuild(m_buildLog->toPlainText());
+        if (!explanation.isEmpty())
+            m_buildLog->appendPlainText(explanation);
+    }
 }
 
 void MainWindow::loadReport()
 {
-    const QDir build(m_projectManager.project().buildDir());
-    const QString top = m_projectManager.project().topModule;
-    QString text;
-    const auto append = [&](const QString &path, const QString &title) {
-        QFile f(path);
-        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            text += QString("===== %1 (%2) =====\n").arg(title, QFileInfo(path).fileName());
-            text += QString::fromUtf8(f.readAll());
-            text += "\n";
-        }
-    };
-    append(build.filePath(top + "_stat.txt"), tr("资源占用"));
-    append(build.filePath("timing.txt"), tr("时序报告"));
-    if (text.isEmpty()) {
-        m_reportView->setPlainText(tr("未找到报告文件（%1_stat.txt / timing.txt）。\n"
-                                      "构建成功后将在此显示资源占用与时序信息。").arg(top));
-    } else {
-        m_reportView->setPlainText(text);
-        m_bottomTabs->setCurrentWidget(m_reportView);
-    }
+    m_report->load(m_projectManager.project().buildDir(), m_projectManager.project().topModule);
+    m_bottomTabs->setCurrentWidget(m_report);
 }
 
 void MainWindow::flashBoard()
@@ -518,9 +514,13 @@ void MainWindow::detectBoard()
 void MainWindow::onFlashFinished(bool ok, const QString &summary)
 {
     m_flashLog->appendPlainText(QString("=== %1 ===").arg(summary));
+    if (!ok) {
+        const QString explanation = ErrorExplainer::explainFlash(m_flashLog->toPlainText());
+        if (!explanation.isEmpty())
+            m_flashLog->appendPlainText(explanation);
+    }
     m_statusLabel->setText(summary);
     statusBar()->showMessage(summary, 8000);
-    Q_UNUSED(ok);
 }
 
 void MainWindow::editToolchain()

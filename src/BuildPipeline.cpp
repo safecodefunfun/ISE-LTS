@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 
@@ -42,6 +43,7 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
     m_project = project;
     m_config = config;
     m_stopping = false;
+    m_logLines.clear();
     m_startMs = QDateTime::currentMSecsSinceEpoch();
 
     if (project.sources.isEmpty()) {
@@ -116,6 +118,7 @@ void BuildPipeline::onProcessOutput()
     const auto lines = text.split('\n', Qt::SkipEmptyParts);
     for (const auto &raw : lines) {
         const QString line = raw.trimmed();
+        m_logLines << line;
         emit logLine(line);
         if (m_currentStage == Synthesize && line.contains("Netlist:"))
             advanceStage(PlaceRoute);
@@ -174,6 +177,11 @@ void BuildPipeline::finish(bool ok, const QString &summary)
 {
     m_running = false;
     m_currentStage = -1;
+    if (!m_logLines.isEmpty()) {
+        QFile f(QDir(m_project.buildDir()).filePath("build.log"));
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+            f.write(m_logLines.join('\n').toUtf8());
+    }
     emit logLine(QString("=== %1 ===").arg(summary));
     emit buildFinished(ok, summary);
 }

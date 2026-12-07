@@ -33,12 +33,15 @@
 - [x] Agent 驱动的构建闭环演示：`mcp/test-client.mjs` 经 MCP 构建示例工程 7.6 s 生成 72,738 字节比特流，status/report/detect 全部验证
 - [x] 实板烧录闭环（与 M2 共用）：MCP `detect_board` 识别 Basys2-100 → `flash_bitstream` 烧录成功，全链路 MCP LOOP OK
 
-## M4 — 体验与发布
+## M4 — 体验与发布（v0.4.0）
 
-- [ ] 时序关键路径可视化、资源占用图表
-- [ ] 错误定位体验优化（面向初学者的解释）
-- [ ] windeployqt / linuxdeploy 打包，GitHub Releases 发布
-- [ ] VHDL 支持评估（后续版本）
+- [x] 报告可视化：时序指标卡（最大频率 / 最小周期 / 建立保持裕量）+ 器件资源占用条形图（解析构建日志 `Number of X: n out of m`）+ 综合单元统计表（解析 `<top>_stat.txt`）
+- [x] 关键路径分析：解析 `paths.json` 结构化时序数据，路径按裕量升序选择，延迟分布色条图（时钟输出/连线/逻辑/建立保持分色 + 约束标记线）+ 逐段延迟明细表
+- [x] 错误解释优化：构建/烧录失败时自动附加面向初学者的中文原因与修复建议（语法错误、模块缺失、位宽、引脚约束、时序、器件型号、工具链/板卡就绪等 13 类规则）
+- [x] 视图菜单（工程/输出面板开关）、输出面板最小高度、构建日志落盘 `build/build.log`
+- [x] windeployqt 打包：`scripts/package-win.ps1` 生成免安装便携版 zip（15.4 MB，含 Qt 运行库与示例工程），已验证脱离 Qt 环境独立运行
+- [x] GitHub Releases 发布 v0.4.0（Windows 便携版）；Linux 打包脚本 `scripts/package-linux.sh`（ldd 收集运行库 + xcb 插件 + 启动器）
+- [x] VHDL 支持评估：silinx-fpga 的 WASM 工具链仅含 Yosys read_verilog 前端，VHDL 需 GHDL/Yosys 插件（原生编译），与纯 npm 免安装路线冲突；结论：本期不做，列入后续版本评估（需引入原生 Yosys+GHDL 或独立 VHDL 综合前端）
 
 ## 风险跟踪
 

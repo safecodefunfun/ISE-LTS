@@ -29,7 +29,7 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | --- | --- | --- |
 | M1 | Qt 桌面端骨架：工程管理、Verilog/UCF 编辑器、构建流水线封装、烧录入口、日志/报告面板、错误行跳转、演示模式 | ✅ v0.1.0 |
 | M2 | 工具链实测联调：silinx-fpga 一体化流程打通，示例工程生成真实比特流（169,286 字节，时序满足）；openFPGALoader 安装与检测验证；实板烧录待板卡接入 | ✅ v0.2.0（实板烧录待验证） |
-| M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态 | 计划中 |
+| M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态 | ✅ v0.3.0（MCP 闭环测试通过） |
 | M4 | 时序报告可视化、资源占用图表、安装包发布（Win11 / Linux） | 计划中 |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
@@ -79,6 +79,23 @@ cmake --build build
 命令模板支持占位符 `{sources} {top} {device} {ucf} {builddir} {bit}`，默认模板已按 silinx-fpga 0.6.0 实际 CLI 固化，可按需调整，无需改代码。
 
 > 未安装工具链时可勾选「演示模式」跑通全流程界面演示；示例工程见 `examples/blinky`。
+
+## AI 集成（MCP + Skill）
+
+`mcp/` 提供 stdio MCP 服务器（Node.js），AI Agent 可直接驱动完整流程：
+
+```json
+{
+  "mcpServers": {
+    "ise-lts": {
+      "command": "node",
+      "args": ["<仓库路径>/mcp/server.mjs"]
+    }
+  }
+}
+```
+
+工具：`build_project` / `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 8.2 s 生成与 GUI 一致的比特流）。
 
 ## 范围边界
 

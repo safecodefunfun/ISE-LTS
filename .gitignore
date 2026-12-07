@@ -1,4 +1,5 @@
 build*/
+node_modules/
 CMakeLists.txt.user
 *.o
 *.obj

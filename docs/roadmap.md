@@ -27,9 +27,10 @@
 
 ## M3 — AI 集成
 
-- [ ] MCP 服务：build / flash / status / report 工具
-- [ ] 配套 AI Skill 文档
-- [ ] Agent 驱动的构建-烧录闭环演示
+- [x] MCP 服务（`mcp/server.mjs`，stdio）：build_project / flash_bitstream / detect_board / get_report / get_build_status
+- [x] 配套 AI Skill 文档（`skills/ise-lts/SKILL.md`）
+- [x] Agent 驱动的构建闭环演示：`mcp/test-client.mjs` 经 MCP 构建示例工程 8.2 s 生成 169,286 字节比特流，status/report/detect 全部验证
+- [ ] 实板烧录闭环（与 M2 共用，待板卡接入）
 
 ## M4 — 体验与发布
 

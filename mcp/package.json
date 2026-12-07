@@ -1,0 +1,16 @@
+{
+  "name": "ise-lts-mcp",
+  "version": "0.3.0",
+  "description": "MCP server for ISE(LTS): build / flash / detect / report for BASYS2 (Spartan-3E) via silinx-fpga and openFPGALoader",
+  "type": "module",
+  "bin": { "ise-lts-mcp": "server.mjs" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test-client.mjs"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

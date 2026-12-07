@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const SILINX = process.env.ISELTS_SILINX || "silinx-fpga";
+const LOADER = process.env.ISELTS_LOADER || "openFPGALoader";
+
+function findExecutable(name) {
+  if (fs.existsSync(name)) return name;
+  const exts = process.platform === "win32" ? [".cmd", ".exe", ".bat", ""] : [""];
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const p = path.join(dir, name + ext);
+      try {
+        if (fs.statSync(p).isFile()) return p;
+      } catch {}
+    }
+  }
+  if (name === "openFPGALoader" && process.env.USERPROFILE) {
+    const bundled = path.join(process.env.USERPROFILE, "tools", "openFPGALoader", "ucrt64", "bin", "openFPGALoader.exe");
+    if (fs.existsSync(bundled)) return bundled;
+  }
+  return name;
+}
+
+function resolveCommand(cmd) {
+  cmd = findExecutable(cmd);
+  if (/\.(cmd|bat)$/i.test(cmd) && fs.existsSync(cmd)) {
+    const text = fs.readFileSync(cmd, "utf8");
+    const m = text.match(/(node_modules[\\/][^"\r\n]+?\.js)/);
+    if (m) {
+      const dir = path.dirname(cmd);
+      const script = path.join(dir, m[1]);
+      const localNode = path.join(dir, "node.exe");
+      const node = fs.existsSync(localNode) ? localNode : "node";
+      if (fs.existsSync(script)) return { file: node, prefix: [script] };
+    }
+  }
+  return { file: cmd, prefix: [] };
+}
+
+function run(cmd, args, { cwd, timeoutMs = 300000 } = {}) {
+  return new Promise((resolve) => {
+    const { file, prefix } = resolveCommand(cmd);
+    const child = spawn(file, [...prefix, ...args], { cwd, windowsHide: true });
+    let out = "";
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ code: -1, output: out + `\nspawn error: ${e.message}` });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, output: out });
+    });
+  });
+}
+
+function loadProject(projectPath) {
+  const file = path.resolve(projectPath);
+  if (!fs.existsSync(file)) throw new Error(`工程文件不存在: ${file}`);
+  const obj = JSON.parse(fs.readFileSync(file, "utf8"));
+  const dir = path.dirname(file);
+  const sources = (obj.sources || []).map((s) => path.resolve(dir, s));
+  const constraints = (obj.constraints || []).map((s) => path.resolve(dir, s));
+  for (const s of [...sources, ...constraints])
+    if (!fs.existsSync(s)) throw new Error(`工程引用的文件不存在: ${s}`);
+  if (!sources.length) throw new Error("工程内没有 Verilog 源文件");
+  if (!constraints.length) throw new Error("工程内没有 UCF 约束文件");
+  return {
+    name: obj.name,
+    dir,
+    device: obj.device || "xc3s250e-cp132-4",
+    top: obj.topModule || "top",
+    sources,
+    ucf: constraints[0],
+    buildDir: path.join(dir, "build"),
+    bit: path.join(dir, "build", `${obj.topModule || "top"}.bit`),
+  };
+}
+
+function tail(text, n = 40) {
+  const lines = text.trim().split(/\r?\n/);
+  return lines.slice(-n).join("\n");
+}
+
+function timingSummary(buildDir) {
+  const f = path.join(buildDir, "timing.txt");
+  if (!fs.existsSync(f)) return null;
+  const text = fs.readFileSync(f, "utf8");
+  const lines = text.split(/\r?\n/).filter((l) =>
+    /constraint|minimum period|slack|met/i.test(l));
+  return lines.join("\n") || text.slice(0, 800);
+}
+
+const server = new McpServer({ name: "ise-lts", version: "0.3.0" });
+
+server.registerTool("build_project", {
+  description: "构建 ISE(LTS) 工程（.ilsproj）：silinx-fpga 一体化完成综合→布局布线→时序→比特流，返回比特流路径、大小与时序摘要",
+  inputSchema: {
+    project: z.string().describe(".ilsproj 工程文件路径"),
+    effort: z.enum(["normal", "high"]).optional().describe("优化力度，默认 normal"),
+    seed: z.number().int().optional().describe("布局布线起始种子，默认 1"),
+  },
+}, async ({ project, effort, seed }) => {
+  try {
+    const p = loadProject(project);
+    const args = ["build", ...p.sources, "--part", p.device, "--top", p.top,
+      "--ucf", p.ucf, "--out-dir", p.buildDir, "-o", p.bit];
+    if (effort) args.push("--effort", effort);
+    if (seed !== undefined) args.push("--seed", String(seed));
+    const t0 = Date.now();
+    const { code, output } = await run(SILINX, args, { cwd: p.dir });
+    const ok = code === 0 && fs.existsSync(p.bit);
+    const result = {
+      ok,
+      exitCode: code,
+      durationSec: +((Date.now() - t0) / 1000).toFixed(1),
+      bitstream: ok ? p.bit : null,
+      bitstreamBytes: ok ? fs.statSync(p.bit).size : null,
+      device: p.device,
+      top: p.top,
+      timing: timingSummary(p.buildDir),
+      logTail: tail(output),
+    };
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], isError: !ok };
+  } catch (e) {
+    return { content: [{ type: "text", text: String(e.message || e) }], isError: true };
+  }
+});
+
+server.registerTool("flash_bitstream", {
+  description: "将比特流烧录到 BASYS2 板卡（openFPGALoader -b basys2）。可传工程路径自动定位最新比特流，或直接传 .bit 路径",
+  inputSchema: {
+    project: z.string().optional().describe(".ilsproj 工程文件路径"),
+    bitstream: z.string().optional().describe(".bit 比特流文件路径（优先于 project）"),
+  },
+}, async ({ project, bitstream }) => {
+  try {
+    let bit = bitstream;
+    if (!bit) {
+      if (!project) throw new Error("需要 project 或 bitstream 参数");
+      bit = loadProject(project).bit;
+    }
+    bit = path.resolve(bit);
+    if (!fs.existsSync(bit)) throw new Error(`比特流不存在: ${bit}，请先构建`);
+    const { code, output } = await run(LOADER, ["-b", "basys2", bit], { timeoutMs: 120000 });
+    return {
+      content: [{ type: "text", text: JSON.stringify({ ok: code === 0, exitCode: code, bitstream: bit, log: tail(output) }, null, 2) }],
+      isError: code !== 0,
+    };
+  } catch (e) {
+    return { content: [{ type: "text", text: String(e.message || e) }], isError: true };
+  }
+});
+
+server.registerTool("detect_board", {
+  description: "检测 Digilent USB 连接的 FPGA 板卡（openFPGALoader --detect -c digilent）",
+  inputSchema: {},
+}, async () => {
+  const { code, output } = await run(LOADER, ["--detect", "-c", "digilent"], { timeoutMs: 60000 });
+  return {
+    content: [{ type: "text", text: JSON.stringify({ ok: code === 0, exitCode: code, log: tail(output) }, null, 2) }],
+    isError: code !== 0,
+  };
+});
+
+server.registerTool("get_report", {
+  description: "读取工程最近一次构建的资源占用报告（<top>_stat.txt）与时序报告（timing.txt）",
+  inputSchema: { project: z.string().describe(".ilsproj 工程文件路径") },
+}, async ({ project }) => {
+  try {
+    const p = loadProject(project);
+    const statFile = path.join(p.buildDir, `${p.top}_stat.txt`);
+    const timingFile = path.join(p.buildDir, "timing.txt");
+    const stat = fs.existsSync(statFile) ? fs.readFileSync(statFile, "utf8") : null;
+    const timing = fs.existsSync(timingFile) ? fs.readFileSync(timingFile, "utf8") : null;
+    if (!stat && !timing)
+      return { content: [{ type: "text", text: "没有报告，请先执行 build_project" }], isError: true };
+    return { content: [{ type: "text", text: `===== 资源占用 =====\n${stat || "(无)"}\n\n===== 时序 =====\n${timing || "(无)"}` }] };
+  } catch (e) {
+    return { content: [{ type: "text", text: String(e.message || e) }], isError: true };
+  }
+});
+
+server.registerTool("get_build_status", {
+  description: "查询工程构建状态：比特流是否存在、大小、修改时间与时序摘要",
+  inputSchema: { project: z.string().describe(".ilsproj 工程文件路径") },
+}, async ({ project }) => {
+  try {
+    const p = loadProject(project);
+    const exists = fs.existsSync(p.bit);
+    const st = exists ? fs.statSync(p.bit) : null;
+    return {
+      content: [{
+        type: "text", text: JSON.stringify({
+          project: p.name, device: p.device, top: p.top,
+          built: exists,
+          bitstream: exists ? p.bit : null,
+          bitstreamBytes: st?.size ?? null,
+          modifiedAt: st ? st.mtime.toISOString() : null,
+          timing: timingSummary(p.buildDir),
+        }, null, 2),
+      }],
+    };
+  } catch (e) {
+    return { content: [{ type: "text", text: String(e.message || e) }], isError: true };
+  }
+});
+
+const transport = new StdioServerTransport();
+await server.connect(transport);

@@ -1,0 +1,11 @@
+<RCC>
+  <qresource prefix="/icons">
+    <file alias="new-project.svg">icons/new-project.svg</file>
+    <file alias="open-project.svg">icons/open-project.svg</file>
+    <file alias="build.svg">icons/build.svg</file>
+    <file alias="rebuild.svg">icons/rebuild.svg</file>
+    <file alias="stop-build.svg">icons/stop-build.svg</file>
+    <file alias="flash-bit.svg">icons/flash-bit.svg</file>
+    <file alias="flash-platform.svg">icons/flash-platform.svg</file>
+  </qresource>
+</RCC>

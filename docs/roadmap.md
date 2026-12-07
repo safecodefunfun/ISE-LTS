@@ -60,6 +60,7 @@
 - [x] 烧录校验：烧录前解析 `.bit` 头部器件字段与 JTAG 链实板器件比对（不符直接拦截，不执行烧录）；烧录后 `djtgcfg loop` IDCODE 回读 100 次校验。边界如实记录：djtgcfg 不支持位流读回，校验为器件级
 - [x] 增量构建：源文件 / UCF / 器件 / 顶层 / 命令做 SHA-256 指纹缓存（`build/.iselts-build.json`，GUI 与 MCP 共用），输入未变且产物存在时跳过构建；GUI Ctrl+F5 强制重建、MCP `force=true`
 - [x] 顺带修复（自检暴露）：MCS 类型 04 记录构造 bug（`QByteArray{char,char}` 误匹配 (size, fill) 构造导致记录体残缺）与扩展线性地址字节序（改为 Intel 标准大端），实板平台 Flash 重新验证通过；`build.log` 落盘补全警告与摘要行
+- [x] 工具栏图标化：7 枚自绘 SVG 图标（新建/打开/构建/强制重建/停止/烧录/平台 Flash），工具栏纯图标 + 悬停提示，深浅主题验证；Qt 依赖补充 qtsvg archive（SVG 图标引擎）
 
 ## 测试记录（v0.6.0）
 

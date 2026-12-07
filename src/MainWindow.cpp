@@ -19,6 +19,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -176,8 +177,11 @@ void MainWindow::setupMenus()
 {
     auto *fileMenu = menuBar()->addMenu(tr("文件(&F)"));
     auto *newAct = fileMenu->addAction(tr("新建工程(&N)…"), QKeySequence::New, this, &MainWindow::newProject);
-    Q_UNUSED(newAct);
-    fileMenu->addAction(tr("打开工程(&O)…"), QKeySequence::Open, this, &MainWindow::openProject);
+    newAct->setIcon(QIcon(":/icons/new-project.svg"));
+    newAct->setToolTip(tr("新建工程 (Ctrl+N)"));
+    auto *openAct = fileMenu->addAction(tr("打开工程(&O)…"), QKeySequence::Open, this, &MainWindow::openProject);
+    openAct->setIcon(QIcon(":/icons/open-project.svg"));
+    openAct->setToolTip(tr("打开工程 (Ctrl+O)"));
     m_recentMenu = fileMenu->addMenu(tr("最近工程(&R)"));
     rebuildRecentMenu();
     fileMenu->addSeparator();
@@ -193,9 +197,14 @@ void MainWindow::setupMenus()
 
     auto *buildMenu = menuBar()->addMenu(tr("构建(&B)"));
     m_buildAction = buildMenu->addAction(tr("一键构建"), QKeySequence(Qt::Key_F5), this, [this] { startBuild(false); });
+    m_buildAction->setIcon(QIcon(":/icons/build.svg"));
+    m_buildAction->setToolTip(tr("一键构建 (F5) — 输入未变化时复用增量缓存"));
     m_rebuildAction = buildMenu->addAction(tr("强制重新构建（忽略增量缓存）"), QKeySequence(Qt::CTRL | Qt::Key_F5),
                                            this, [this] { startBuild(true); });
+    m_rebuildAction->setIcon(QIcon(":/icons/rebuild.svg"));
     m_stopAction = buildMenu->addAction(tr("停止构建"), QKeySequence(Qt::SHIFT | Qt::Key_F5), this, &MainWindow::stopBuild);
+    m_stopAction->setIcon(QIcon(":/icons/stop-build.svg"));
+    m_stopAction->setToolTip(tr("停止构建 (Shift+F5)"));
     m_stopAction->setEnabled(false);
 
     auto *viewMenu = menuBar()->addMenu(tr("视图(&V)"));
@@ -220,7 +229,11 @@ void MainWindow::setupMenus()
 
     auto *toolsMenu = menuBar()->addMenu(tr("工具(&T)"));
     m_flashAction = toolsMenu->addAction(tr("烧录比特流"), QKeySequence(Qt::Key_F7), this, &MainWindow::flashBoard);
+    m_flashAction->setIcon(QIcon(":/icons/flash-bit.svg"));
+    m_flashAction->setToolTip(tr("烧录比特流 (F7) — 含器件预检与 IDCODE 校验"));
     m_flashPlatformAction = toolsMenu->addAction(tr("烧录到 Flash（断电保持）"), QKeySequence(Qt::Key_F8), this, &MainWindow::flashPlatform);
+    m_flashPlatformAction->setIcon(QIcon(":/icons/flash-platform.svg"));
+    m_flashPlatformAction->setToolTip(tr("烧录到平台 Flash (F8) — 断电保持"));
     toolsMenu->addAction(tr("检测板卡"), this, &MainWindow::detectBoard);
     toolsMenu->addSeparator();
     m_simAction = toolsMenu->addAction(tr("运行仿真"), QKeySequence(Qt::Key_F6), this, &MainWindow::runSimulation);
@@ -238,11 +251,14 @@ void MainWindow::setupMenus()
 
     auto *toolbar = addToolBar(tr("主工具栏"));
     toolbar->setMovable(false);
-    toolbar->addAction(tr("新建工程"), this, &MainWindow::newProject);
-    toolbar->addAction(tr("打开工程"), this, &MainWindow::openProject);
+    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    toolbar->setIconSize(QSize(20, 20));
+    toolbar->addAction(newAct);
+    toolbar->addAction(openAct);
     toolbar->addSeparator();
     toolbar->addAction(m_buildAction);
     toolbar->addAction(m_stopAction);
+    toolbar->addSeparator();
     toolbar->addAction(m_flashAction);
     toolbar->addAction(m_flashPlatformAction);
 }

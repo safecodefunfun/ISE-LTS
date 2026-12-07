@@ -61,6 +61,9 @@
 - [x] 增量构建：源文件 / UCF / 器件 / 顶层 / 命令做 SHA-256 指纹缓存（`build/.iselts-build.json`，GUI 与 MCP 共用），输入未变且产物存在时跳过构建；GUI Ctrl+F5 强制重建、MCP `force=true`
 - [x] 顺带修复（自检暴露）：MCS 类型 04 记录构造 bug（`QByteArray{char,char}` 误匹配 (size, fill) 构造导致记录体残缺）与扩展线性地址字节序（改为 Intel 标准大端），实板平台 Flash 重新验证通过；`build.log` 落盘补全警告与摘要行
 - [x] 工具栏图标化：7 枚自绘 SVG 图标（新建/打开/构建/强制重建/停止/烧录/平台 Flash），工具栏纯图标 + 悬停提示，深浅主题验证；Qt 依赖补充 qtsvg archive（SVG 图标引擎）
+- [x] 应用图标：自绘矢量「芯片承载数字方波」（`resources/appicon.svg` + 小尺寸变体），多尺寸 ICO 编入 exe 与安装包快捷方式，窗口图标同步
+- [x] 波形视图拖拽修复：补 `mouseReleaseEvent` 复位拖拽态、仅左键启动拖拽，松手后平移不再黏鼠标（像素级验证）
+- [x] 分平台正式分发：Windows Inno Setup 安装包（`scripts/installer.iss` + `package-win-installer.ps1`，静默装/卸验证）；Linux AppImage（`scripts/package-linux-appimage.sh`，linuxdeploy + qt 插件捆绑 Qt，Ubuntu 22.04 / Qt 6.2 构建，自检 17/17）；源码兼容 Qt 6.2+（`QMenu::addAction` 6.3 重载改显式 QAction）
 
 ## 测试记录（v0.6.0）
 

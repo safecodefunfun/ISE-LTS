@@ -39,6 +39,24 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+// Qt 6.2 compatibility: QMenu::addAction(text, [shortcut,] receiver, slot)
+// overloads only exist since Qt 6.3; build the action explicitly instead.
+template <typename Ctx, typename Func>
+static QAction *act(QMenu *menu, const QString &text, const Ctx *ctx, Func slot)
+{
+    QAction *a = menu->addAction(text);
+    QObject::connect(a, &QAction::triggered, ctx, slot);
+    return a;
+}
+template <typename Ctx, typename Func>
+static QAction *actKey(QMenu *menu, const QString &text, const QKeySequence &key,
+                       const Ctx *ctx, Func slot)
+{
+    QAction *a = act(menu, text, ctx, slot);
+    a->setShortcut(key);
+    return a;
+}
+
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     m_toolchain = ToolchainConfig::load();
@@ -176,33 +194,32 @@ void MainWindow::setupUi()
 void MainWindow::setupMenus()
 {
     auto *fileMenu = menuBar()->addMenu(tr("文件(&F)"));
-    auto *newAct = fileMenu->addAction(tr("新建工程(&N)…"), QKeySequence::New, this, &MainWindow::newProject);
+    auto *newAct = actKey(fileMenu, tr("新建工程(&N)…"), QKeySequence::New, this, &MainWindow::newProject);
     newAct->setIcon(QIcon(":/icons/new-project.svg"));
     newAct->setToolTip(tr("新建工程 (Ctrl+N)"));
-    auto *openAct = fileMenu->addAction(tr("打开工程(&O)…"), QKeySequence::Open, this, &MainWindow::openProject);
+    auto *openAct = actKey(fileMenu, tr("打开工程(&O)…"), QKeySequence::Open, this, &MainWindow::openProject);
     openAct->setIcon(QIcon(":/icons/open-project.svg"));
     openAct->setToolTip(tr("打开工程 (Ctrl+O)"));
     m_recentMenu = fileMenu->addMenu(tr("最近工程(&R)"));
     rebuildRecentMenu();
     fileMenu->addSeparator();
-    m_saveAction = fileMenu->addAction(tr("保存文件(&S)"), QKeySequence::Save, this, &MainWindow::saveCurrentFile);
-    m_saveAllAction = fileMenu->addAction(tr("全部保存"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &MainWindow::saveAllFiles);
+    m_saveAction = actKey(fileMenu, tr("保存文件(&S)"), QKeySequence::Save, this, &MainWindow::saveCurrentFile);
+    m_saveAllAction = actKey(fileMenu, tr("全部保存"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &MainWindow::saveAllFiles);
     fileMenu->addSeparator();
-    fileMenu->addAction(tr("添加 Verilog 源文件…"), this, &MainWindow::addSourceFile);
-    fileMenu->addAction(tr("添加 UCF 约束文件…"), this, &MainWindow::addConstraintFile);
-    fileMenu->addAction(tr("移除选中文件"), this, &MainWindow::removeSelectedFile);
-    fileMenu->addAction(tr("设置顶层模块…"), this, &MainWindow::setTopModule);
+    act(fileMenu, tr("添加 Verilog 源文件…"), this, &MainWindow::addSourceFile);
+    act(fileMenu, tr("添加 UCF 约束文件…"), this, &MainWindow::addConstraintFile);
+    act(fileMenu, tr("移除选中文件"), this, &MainWindow::removeSelectedFile);
+    act(fileMenu, tr("设置顶层模块…"), this, &MainWindow::setTopModule);
     fileMenu->addSeparator();
-    fileMenu->addAction(tr("退出(&X)"), QKeySequence::Quit, this, &QWidget::close);
+    actKey(fileMenu, tr("退出(&X)"), QKeySequence::Quit, this, &QWidget::close);
 
     auto *buildMenu = menuBar()->addMenu(tr("构建(&B)"));
-    m_buildAction = buildMenu->addAction(tr("一键构建"), QKeySequence(Qt::Key_F5), this, [this] { startBuild(false); });
+    m_buildAction = actKey(buildMenu, tr("一键构建"), QKeySequence(Qt::Key_F5), this, [this] { startBuild(false); });
     m_buildAction->setIcon(QIcon(":/icons/build.svg"));
     m_buildAction->setToolTip(tr("一键构建 (F5) — 输入未变化时复用增量缓存"));
-    m_rebuildAction = buildMenu->addAction(tr("强制重新构建（忽略增量缓存）"), QKeySequence(Qt::CTRL | Qt::Key_F5),
-                                           this, [this] { startBuild(true); });
+    m_rebuildAction = actKey(buildMenu, tr("强制重新构建（忽略增量缓存）"), QKeySequence(Qt::CTRL | Qt::Key_F5), this, [this] { startBuild(true); });
     m_rebuildAction->setIcon(QIcon(":/icons/rebuild.svg"));
-    m_stopAction = buildMenu->addAction(tr("停止构建"), QKeySequence(Qt::SHIFT | Qt::Key_F5), this, &MainWindow::stopBuild);
+    m_stopAction = actKey(buildMenu, tr("停止构建"), QKeySequence(Qt::SHIFT | Qt::Key_F5), this, &MainWindow::stopBuild);
     m_stopAction->setIcon(QIcon(":/icons/stop-build.svg"));
     m_stopAction->setToolTip(tr("停止构建 (Shift+F5)"));
     m_stopAction->setEnabled(false);
@@ -218,7 +235,7 @@ void MainWindow::setupMenus()
 
     auto *snippetMenu = menuBar()->addMenu(tr("代码模板(&I)"));
     for (const auto &key : CodeEditor::snippetKeys()) {
-        snippetMenu->addAction(key, this, [this, key] {
+        act(snippetMenu, key, this, [this, key] {
             auto *editor = qobject_cast<CodeEditor *>(m_editorTabs->currentWidget());
             if (editor)
                 editor->insertSnippet(key);
@@ -228,20 +245,20 @@ void MainWindow::setupMenus()
     }
 
     auto *toolsMenu = menuBar()->addMenu(tr("工具(&T)"));
-    m_flashAction = toolsMenu->addAction(tr("烧录比特流"), QKeySequence(Qt::Key_F7), this, &MainWindow::flashBoard);
+    m_flashAction = actKey(toolsMenu, tr("烧录比特流"), QKeySequence(Qt::Key_F7), this, &MainWindow::flashBoard);
     m_flashAction->setIcon(QIcon(":/icons/flash-bit.svg"));
     m_flashAction->setToolTip(tr("烧录比特流 (F7) — 含器件预检与 IDCODE 校验"));
-    m_flashPlatformAction = toolsMenu->addAction(tr("烧录到 Flash（断电保持）"), QKeySequence(Qt::Key_F8), this, &MainWindow::flashPlatform);
+    m_flashPlatformAction = actKey(toolsMenu, tr("烧录到 Flash（断电保持）"), QKeySequence(Qt::Key_F8), this, &MainWindow::flashPlatform);
     m_flashPlatformAction->setIcon(QIcon(":/icons/flash-platform.svg"));
     m_flashPlatformAction->setToolTip(tr("烧录到平台 Flash (F8) — 断电保持"));
-    toolsMenu->addAction(tr("检测板卡"), this, &MainWindow::detectBoard);
+    act(toolsMenu, tr("检测板卡"), this, &MainWindow::detectBoard);
     toolsMenu->addSeparator();
-    m_simAction = toolsMenu->addAction(tr("运行仿真"), QKeySequence(Qt::Key_F6), this, &MainWindow::runSimulation);
+    m_simAction = actKey(toolsMenu, tr("运行仿真"), QKeySequence(Qt::Key_F6), this, &MainWindow::runSimulation);
     toolsMenu->addSeparator();
-    toolsMenu->addAction(tr("工具链设置…"), this, &MainWindow::editToolchain);
+    act(toolsMenu, tr("工具链设置…"), this, &MainWindow::editToolchain);
 
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
-    helpMenu->addAction(tr("关于"), this, [this] {
+    act(helpMenu, tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
             tr("<b>ISE(LTS) v0.6.0（M6）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
@@ -582,7 +599,7 @@ void MainWindow::rebuildRecentMenu()
         });
     }
     m_recentMenu->addSeparator();
-    m_recentMenu->addAction(tr("清空列表"), this, [] {
+    act(m_recentMenu, tr("清空列表"), this, [] {
         QSettings().setValue("recentProjects", QStringList());
     });
 }

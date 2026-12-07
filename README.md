@@ -138,9 +138,12 @@ cmake --build build
 
 ## 下载与打包
 
-- **Windows 便携版**：[GitHub Releases](https://github.com/safecodefunfun/ISE-LTS/releases) 下载 `ISE-LTS-<版本>-win64.zip`，解压即用（已含 Qt 运行库，无需安装 Qt）。
-- **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程，输出 zip）。
-- **Linux 打包**：在装有 Qt6 的机器上 `bash scripts/package-linux.sh`（ldd 收集运行库 + xcb 平台插件，输出 tar.gz，附 `iselts.sh` 启动器）。
+- **Windows 安装版**：[GitHub Releases](https://github.com/safecodefunfun/ISE-LTS/releases) 下载 `ISE-LTS-<版本>-win64-setup.exe`（Inno Setup 安装向导，含开始菜单/可选桌面快捷方式与卸载器）。
+- **Windows 便携版**：同页下载 `ISE-LTS-<版本>-win64.zip`，解压即用（已含 Qt 运行库，无需安装 Qt）。
+- **Linux AppImage**：同页下载 `ISE-LTS-<版本>-x86_64.AppImage`，`chmod +x` 后双击或命令行直接运行（Qt 运行库与平台插件已捆绑，无需安装 Qt；综合/仿真/烧录仍需按「工具链配置」安装外部工具）。
+- **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程，输出 zip）；`powershell -File scripts/package-win-installer.ps1`（Inno Setup 编译安装包）。
+- **自行打包 Linux**：`bash scripts/package-linux-appimage.sh`（linuxdeploy + qt 插件捆绑 Qt，输出 AppImage；需 Qt6 开发包）；或 `bash scripts/package-linux.sh`（ldd 收集运行库 + xcb 平台插件，输出 tar.gz，附 `iselts.sh` 启动器）。
+- **Qt 版本下限**：源码兼容 Qt 6.2+（Ubuntu 22.04 自带 Qt 6.2 可构建）；Windows 便携/安装包基于 Qt 6.8。
 
 ## 测试
 

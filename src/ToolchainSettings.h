@@ -7,13 +7,9 @@ class QLineEdit;
 class QCheckBox;
 
 struct ToolchainConfig {
-    QString yosysPath;
-    QString nextpnrPath;
     QString silinxPath;
     QString loaderPath;
-    QString synthTemplate;
-    QString pnrTemplate;
-    QString bitTemplate;
+    QString buildTemplate;
     QString flashTemplate;
     QString detectTemplate;
     bool dryRun = false;
@@ -36,13 +32,9 @@ private slots:
     void restoreDefaults();
 
 private:
-    QLineEdit *m_yosys;
-    QLineEdit *m_nextpnr;
     QLineEdit *m_silinx;
     QLineEdit *m_loader;
-    QLineEdit *m_synth;
-    QLineEdit *m_pnr;
-    QLineEdit *m_bit;
+    QLineEdit *m_build;
     QLineEdit *m_flash;
     QLineEdit *m_detect;
     QCheckBox *m_dryRun;

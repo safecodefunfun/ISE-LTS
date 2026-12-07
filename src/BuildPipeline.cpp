@@ -1,4 +1,5 @@
 #include "BuildPipeline.h"
+#include "ProcessRunner.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -10,7 +11,7 @@ BuildPipeline::BuildPipeline(QObject *parent) : QObject(parent) {}
 QString BuildPipeline::stageName(int stage)
 {
     switch (stage) {
-    case Synthesize: return QObject::tr("综合 (Yosys)");
+    case Synthesize: return QObject::tr("综合 (Yosys/WASM)");
     case PlaceRoute: return QObject::tr("布局布线 (nextpnr)");
     case Bitstream: return QObject::tr("比特流生成 (silinx-fpga)");
     default: return QString();
@@ -24,16 +25,11 @@ QString BuildPipeline::expandTemplate(const QString &tpl) const
     for (const auto &s : m_project.sources)
         quotedSources << "\"" + QDir::toNativeSeparators(s) + "\"";
     QString out = tpl;
-    out.replace("{yosys}", QDir::toNativeSeparators(m_config.yosysPath));
-    out.replace("{nextpnr}", QDir::toNativeSeparators(m_config.nextpnrPath));
     out.replace("{silinx}", QDir::toNativeSeparators(m_config.silinxPath));
     out.replace("{sources}", quotedSources.join(' '));
     out.replace("{top}", m_project.topModule);
     out.replace("{device}", m_project.device);
     out.replace("{ucf}", QDir::toNativeSeparators(m_project.primaryUcf()));
-    out.replace("{netlist}", QDir::toNativeSeparators(build.filePath(m_project.topModule + ".json")));
-    out.replace("{pnrout}", QDir::toNativeSeparators(build.filePath(m_project.topModule + ".pnr.json")));
-    out.replace("{report}", QDir::toNativeSeparators(build.filePath("report.txt")));
     out.replace("{bit}", QDir::toNativeSeparators(build.filePath(m_project.topModule + ".bit")));
     out.replace("{builddir}", QDir::toNativeSeparators(m_project.buildDir()));
     return out;
@@ -67,59 +63,30 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
         return;
     }
 
+    const QString command = expandTemplate(m_config.buildTemplate);
     m_running = true;
+    m_currentStage = Synthesize;
     emit logLine(tr("=== 开始构建：工程 %1 | 器件 %2 | 顶层 %3 ===")
                      .arg(project.name, project.device, project.topModule));
-    if (m_config.dryRun)
-        emit logLine(tr("[演示模式] 不实际调用工具链，仅打印将执行的命令"));
-    runStage(Synthesize);
-}
-
-void BuildPipeline::runStage(int stage)
-{
-    m_currentStage = stage;
-    emit stageStarted(stage, stageName(stage));
-
-    QString tpl;
-    QString toolPath;
-    switch (stage) {
-    case Synthesize: tpl = m_config.synthTemplate; toolPath = m_config.yosysPath; break;
-    case PlaceRoute: tpl = m_config.pnrTemplate; toolPath = m_config.nextpnrPath; break;
-    case Bitstream: tpl = m_config.bitTemplate; toolPath = m_config.silinxPath; break;
-    default: break;
-    }
-
-    const QString command = expandTemplate(tpl);
-    emit logLine(QString("[%1] $ %2").arg(stageName(stage), command));
+    emit logLine(QString("$ %1").arg(command));
+    emit stageStarted(Synthesize, stageName(Synthesize));
 
     if (m_config.dryRun) {
-        emit logLine(tr("[%1] 演示模式：跳过实际执行").arg(stageName(stage)));
-        emit stageFinished(stage, true);
-        if (stage + 1 < StageCount) {
-            runStage(stage + 1);
-        } else {
-            finish(true, tr("演示模式流程校验完成（未生成真实比特流）"));
-        }
+        emit logLine(tr("[演示模式] 不实际调用工具链"));
+        for (int i = 0; i < StageCount; ++i)
+            emit stageFinished(i, true);
+        finish(true, tr("演示模式流程校验完成（未生成真实比特流）"));
         return;
     }
 
-    if (toolPath.isEmpty() || !QFileInfo::exists(toolPath)) {
-        emit stageFinished(stage, false);
-        fail(tr("%1 失败：工具未配置或路径不存在。请在“工具 → 工具链设置”中配置，或启用演示模式。")
-                 .arg(stageName(stage)));
-        return;
-    }
-
-    const QStringList args = QProcess::splitCommand(command);
-    if (args.isEmpty()) {
-        emit stageFinished(stage, false);
-        fail(tr("%1 失败：命令模板为空").arg(stageName(stage)));
+    if (m_config.silinxPath.isEmpty() || !QFileInfo::exists(m_config.silinxPath)) {
+        emit stageFinished(Synthesize, false);
+        fail(tr("silinx-fpga 未配置或路径不存在。请在“工具 → 工具链设置”中配置（npm install -g silinx-fpga），或启用演示模式。"));
         return;
     }
 
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
-    m_process->setWorkingDirectory(m_project.dir);
     connect(m_process, &QProcess::readyReadStandardOutput, this, &BuildPipeline::onProcessOutput);
     connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this](int code, QProcess::ExitStatus) { onProcessFinished(code); });
@@ -129,7 +96,16 @@ void BuildPipeline::runStage(int stage)
             onProcessFinished(-1);
         }
     });
-    m_process->start(args.first(), args.mid(1));
+    if (!ProcessRunner::start(m_process, command, m_project.dir)) {
+        onProcessFinished(-1);
+    }
+}
+
+void BuildPipeline::advanceStage(int next)
+{
+    emit stageFinished(m_currentStage, true);
+    m_currentStage = next;
+    emit stageStarted(next, stageName(next));
 }
 
 void BuildPipeline::onProcessOutput()
@@ -138,8 +114,14 @@ void BuildPipeline::onProcessOutput()
         return;
     const QString text = QString::fromLocal8Bit(m_process->readAllStandardOutput());
     const auto lines = text.split('\n', Qt::SkipEmptyParts);
-    for (const auto &line : lines)
-        emit logLine(line.trimmed());
+    for (const auto &raw : lines) {
+        const QString line = raw.trimmed();
+        emit logLine(line);
+        if (m_currentStage == Synthesize && line.contains("Netlist:"))
+            advanceStage(PlaceRoute);
+        else if (m_currentStage == PlaceRoute && line.contains("Placed and routed"))
+            advanceStage(Bitstream);
+    }
 }
 
 void BuildPipeline::onProcessFinished(int exitCode)
@@ -155,22 +137,19 @@ void BuildPipeline::onProcessFinished(int exitCode)
         finish(false, tr("构建已停止"));
         return;
     }
-    const bool ok = exitCode == 0;
-    emit stageFinished(m_currentStage, ok);
-    if (!ok) {
+    if (exitCode != 0) {
+        emit stageFinished(m_currentStage, false);
         fail(tr("%1 失败（退出码 %2），构建终止。可在日志中双击错误行跳转源码。")
                  .arg(stageName(m_currentStage)).arg(exitCode));
         return;
     }
-    if (m_currentStage + 1 < StageCount) {
-        runStage(m_currentStage + 1);
-    } else {
-        const QDir build(m_project.buildDir());
-        const QString bit = build.filePath(m_project.topModule + ".bit");
-        finish(true, tr("构建成功，耗时 %1 s。比特流：%2")
-                         .arg((QDateTime::currentMSecsSinceEpoch() - m_startMs) / 1000.0, 0, 'f', 1)
-                         .arg(bit));
-    }
+    emit stageFinished(m_currentStage, true);
+    const QDir build(m_project.buildDir());
+    const QString bit = build.filePath(m_project.topModule + ".bit");
+    const qint64 size = QFileInfo(bit).size();
+    finish(true, tr("构建成功，耗时 %1 s。比特流：%2（%3 字节）")
+                     .arg((QDateTime::currentMSecsSinceEpoch() - m_startMs) / 1000.0, 0, 'f', 1)
+                     .arg(bit).arg(size));
 }
 
 void BuildPipeline::stop()

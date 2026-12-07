@@ -154,9 +154,9 @@ void MainWindow::setupMenus()
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     helpMenu->addAction(tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.1.0（阶段一 M1）</b><br>"
+            tr("<b>ISE(LTS) v0.2.0（阶段二 M2）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
-               "构建流程：Yosys 综合 → nextpnr 布局布线 → silinx-fpga 比特流生成 → openFPGALoader 烧录。<br>"
+               "构建流程：silinx-fpga 一体化完成 Yosys(WASM) 综合 → nextpnr 布局布线 → 时序分析 → 比特流生成，openFPGALoader 烧录。<br>"
                "工具链均为开源组件，路径与命令模板可在“工具链设置”中配置。"));
     });
 
@@ -471,15 +471,25 @@ void MainWindow::onBuildFinished(bool ok, const QString &summary)
 
 void MainWindow::loadReport()
 {
-    const QString reportPath = QDir(m_projectManager.project().buildDir()).filePath("report.txt");
-    QFile f(reportPath);
-    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        m_reportView->setPlainText(QString::fromUtf8(f.readAll()));
-        m_bottomTabs->setCurrentWidget(m_reportView);
+    const QDir build(m_projectManager.project().buildDir());
+    const QString top = m_projectManager.project().topModule;
+    QString text;
+    const auto append = [&](const QString &path, const QString &title) {
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            text += QString("===== %1 (%2) =====\n").arg(title, QFileInfo(path).fileName());
+            text += QString::fromUtf8(f.readAll());
+            text += "\n";
+        }
+    };
+    append(build.filePath(top + "_stat.txt"), tr("资源占用"));
+    append(build.filePath("timing.txt"), tr("时序报告"));
+    if (text.isEmpty()) {
+        m_reportView->setPlainText(tr("未找到报告文件（%1_stat.txt / timing.txt）。\n"
+                                      "构建成功后将在此显示资源占用与时序信息。").arg(top));
     } else {
-        m_reportView->setPlainText(tr("未找到报告文件（%1）。\n"
-                                      "布局布线阶段生成 report.txt 后将在此显示资源占用与时序信息。")
-                                       .arg(reportPath));
+        m_reportView->setPlainText(text);
+        m_bottomTabs->setCurrentWidget(m_reportView);
     }
 }
 

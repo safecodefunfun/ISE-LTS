@@ -2,6 +2,7 @@
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -16,11 +17,9 @@
 ToolchainConfig ToolchainConfig::defaults()
 {
     ToolchainConfig c;
-    c.synthTemplate = "\"{yosys}\" -p \"read_verilog {sources}; synth -top {top} -flatten; write_json {netlist}\"";
-    c.pnrTemplate = "\"{nextpnr}\" --device {device} --json {netlist} --ucf \"{ucf}\" --report \"{report}\" --output \"{pnrout}\"";
-    c.bitTemplate = "\"{silinx}\" bitgen --device {device} --input \"{pnrout}\" --output \"{bit}\"";
+    c.buildTemplate = "\"{silinx}\" build {sources} --part {device} --top {top} --ucf \"{ucf}\" --out-dir \"{builddir}\" -o \"{bit}\"";
     c.flashTemplate = "\"{loader}\" -b basys2 \"{bit}\"";
-    c.detectTemplate = "\"{loader}\" --detect";
+    c.detectTemplate = "\"{loader}\" --detect -c digilent";
     return c;
 }
 
@@ -28,13 +27,9 @@ ToolchainConfig ToolchainConfig::load()
 {
     QSettings s;
     ToolchainConfig c = defaults();
-    c.yosysPath = s.value("tools/yosys").toString();
-    c.nextpnrPath = s.value("tools/nextpnr").toString();
     c.silinxPath = s.value("tools/silinx").toString();
     c.loaderPath = s.value("tools/loader").toString();
-    c.synthTemplate = s.value("templates/synth", c.synthTemplate).toString();
-    c.pnrTemplate = s.value("templates/pnr", c.pnrTemplate).toString();
-    c.bitTemplate = s.value("templates/bit", c.bitTemplate).toString();
+    c.buildTemplate = s.value("templates/build", c.buildTemplate).toString();
     c.flashTemplate = s.value("templates/flash", c.flashTemplate).toString();
     c.detectTemplate = s.value("templates/detect", c.detectTemplate).toString();
     c.dryRun = s.value("tools/dryRun", false).toBool();
@@ -44,13 +39,9 @@ ToolchainConfig ToolchainConfig::load()
 void ToolchainConfig::save() const
 {
     QSettings s;
-    s.setValue("tools/yosys", yosysPath);
-    s.setValue("tools/nextpnr", nextpnrPath);
     s.setValue("tools/silinx", silinxPath);
     s.setValue("tools/loader", loaderPath);
-    s.setValue("templates/synth", synthTemplate);
-    s.setValue("templates/pnr", pnrTemplate);
-    s.setValue("templates/bit", bitTemplate);
+    s.setValue("templates/build", buildTemplate);
     s.setValue("templates/flash", flashTemplate);
     s.setValue("templates/detect", detectTemplate);
     s.setValue("tools/dryRun", dryRun);
@@ -60,7 +51,7 @@ ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle(tr("工具链设置"));
-    resize(760, 520);
+    resize(760, 400);
 
     auto *layout = new QVBoxLayout(this);
 
@@ -79,21 +70,15 @@ ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
         pathForm->addRow(label, row);
         return edit;
     };
-    m_yosys = addPathRow("Yosys", config.yosysPath);
-    m_nextpnr = addPathRow("nextpnr", config.nextpnrPath);
     m_silinx = addPathRow("silinx-fpga CLI", config.silinxPath);
     m_loader = addPathRow("openFPGALoader", config.loaderPath);
 
-    auto *tplGroup = new QGroupBox(tr("命令模板（占位符：{sources} {top} {device} {ucf} {netlist} {pnrout} {report} {bit}）"));
+    auto *tplGroup = new QGroupBox(tr("命令模板（占位符：{sources} {top} {device} {ucf} {builddir} {bit}）"));
     auto *tplForm = new QFormLayout(tplGroup);
-    m_synth = new QLineEdit(config.synthTemplate);
-    m_pnr = new QLineEdit(config.pnrTemplate);
-    m_bit = new QLineEdit(config.bitTemplate);
+    m_build = new QLineEdit(config.buildTemplate);
     m_flash = new QLineEdit(config.flashTemplate);
     m_detect = new QLineEdit(config.detectTemplate);
-    tplForm->addRow(tr("综合"), m_synth);
-    tplForm->addRow(tr("布局布线"), m_pnr);
-    tplForm->addRow(tr("比特流"), m_bit);
+    tplForm->addRow(tr("构建"), m_build);
     tplForm->addRow(tr("烧录"), m_flash);
     tplForm->addRow(tr("检测板卡"), m_detect);
 
@@ -111,20 +96,16 @@ ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
     layout->addWidget(pathGroup);
     layout->addWidget(tplGroup);
     layout->addWidget(m_dryRun);
-    layout->addWidget(new QLabel(tr("提示：silinx-fpga 可通过 npm 安装（npm install -g silinx-fpga），此处填其可执行文件路径。")));
+    layout->addWidget(new QLabel(tr("提示：silinx-fpga 内置 Yosys(WASM) 综合与 nextpnr 布局布线，安装：npm install -g silinx-fpga。")));
     layout->addWidget(buttons);
 }
 
 ToolchainConfig ToolchainDialog::config() const
 {
     ToolchainConfig c;
-    c.yosysPath = m_yosys->text().trimmed();
-    c.nextpnrPath = m_nextpnr->text().trimmed();
     c.silinxPath = m_silinx->text().trimmed();
     c.loaderPath = m_loader->text().trimmed();
-    c.synthTemplate = m_synth->text();
-    c.pnrTemplate = m_pnr->text();
-    c.bitTemplate = m_bit->text();
+    c.buildTemplate = m_build->text();
     c.flashTemplate = m_flash->text();
     c.detectTemplate = m_detect->text();
     c.dryRun = m_dryRun->isChecked();
@@ -143,25 +124,16 @@ void ToolchainDialog::browseTool()
 
 void ToolchainDialog::autoDetect()
 {
-    const auto find = [](const QString &name) {
-        return QStandardPaths::findExecutable(name);
-    };
-    if (m_yosys->text().isEmpty()) m_yosys->setText(find("yosys"));
-    if (m_nextpnr->text().isEmpty()) {
-        QString p = find("nextpnr-himbaechel");
-        if (p.isEmpty()) p = find("nextpnr");
-        m_nextpnr->setText(p);
-    }
-    if (m_silinx->text().isEmpty()) m_silinx->setText(find("silinx-fpga"));
-    if (m_loader->text().isEmpty()) m_loader->setText(find("openFPGALoader"));
+    if (m_silinx->text().isEmpty())
+        m_silinx->setText(QStandardPaths::findExecutable("silinx-fpga"));
+    if (m_loader->text().isEmpty())
+        m_loader->setText(QStandardPaths::findExecutable("openFPGALoader"));
 }
 
 void ToolchainDialog::restoreDefaults()
 {
     const auto d = ToolchainConfig::defaults();
-    m_synth->setText(d.synthTemplate);
-    m_pnr->setText(d.pnrTemplate);
-    m_bit->setText(d.bitTemplate);
+    m_build->setText(d.buildTemplate);
     m_flash->setText(d.flashTemplate);
     m_detect->setText(d.detectTemplate);
 }

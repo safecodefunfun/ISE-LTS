@@ -24,7 +24,7 @@ ProjectManager::ProjectManager(QObject *parent) : QObject(parent) {}
 
 QStringList ProjectManager::supportedDevices()
 {
-    return {"xc3s250e-cp132-4", "xc3s100e-cp132"};
+    return {"xc3s250e-cp132-4", "xc3s100e-cp132-4"};
 }
 
 bool ProjectManager::createProject(const QString &dir, const QString &name,

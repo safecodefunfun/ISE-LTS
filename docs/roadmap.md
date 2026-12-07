@@ -17,11 +17,13 @@
 
 ## M2 — 工具链实测联调（首个技术里程碑）
 
-- [ ] 安装 oss-cad-suite（Yosys + nextpnr）与 silinx-fpga，确认 Spartan-3E 实际 CLI 并固化默认命令模板
-- [ ] 示例工程生成真实 `.bit`，与 ISE bitgen 基准对比
-- [ ] openFPGALoader 在 Win11 / Linux 实板烧录验证（Digilent USB 协议兼容性实测；不通则回退 JTAG 下载线方案）
-- [ ] 时序 / 资源报告解析为结构化数据
-- [ ] 未验证特性拒绝生成比特流的防呆检查
+- [x] 确认实际 CLI：silinx-fpga 0.6.0 为一体化流程（内置 Yosys/WASM 综合 + nextpnr 布局布线 + 时序 + 位流），无需单独安装 oss-cad-suite；默认命令模板已固化为 `silinx-fpga build {sources} --part {device} --top {top} --ucf {ucf} --out-dir {builddir} -o {bit}`
+- [x] 示例工程生成真实 `.bit`：169,286 字节，应用内构建与命令行基准一致；时序约束全部满足（clk 最小周期 4.489 ns / 222.8 MHz，slack 15.511 ns），13 slices / 25 FF / 24 LUT
+- [x] openFPGALoader 1.2.0 Windows 安装（MSYS2 ucrt64 包 + 运行库）与 `--detect -c digilent` 检测验证；**实板烧录待板卡接入后验证**（当前未连接板卡，检测报 device not found 属预期）
+- [x] 报告展示：`<top>_stat.txt`（资源占用）+ `timing.txt`（时序）自动加载到报告页
+- [x] 未验证特性防呆：silinx-fpga 位流写入器自带位数据库校验（日志输出 "every feature in the bit database"）
+- [x] Windows npm `.cmd` shim 兼容（node + JS 直启）、`--build` 命令行构建参数
+- [ ] 实板烧录闭环（板卡接入后执行 `openFPGALoader -b basys2 top.bit`）
 
 ## M3 — AI 集成
 
@@ -40,6 +42,6 @@
 
 | 风险 | 对策 | 状态 |
 | --- | --- | --- |
-| Digilent USB 烧录兼容性 | M2 首项实测；回退 JTAG | 未开始 |
+| Digilent USB 烧录兼容性 | openFPGALoader 已装好并验证检测命令；实板验证待板卡接入，不通则回退 JTAG | 工具就绪 |
 | 开源时序模型覆盖为 ISE 子集 | 特性白名单，未验证特性拒绝生成 | M2 |
 | 学期工期有限 | 严守业务范围，先闭环后优化 | 持续 |

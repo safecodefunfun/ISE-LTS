@@ -1,4 +1,5 @@
 #include "FlashManager.h"
+#include "ProcessRunner.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -53,18 +54,12 @@ void FlashManager::detectBoard(const ToolchainConfig &config)
 
 void FlashManager::run(const QString &command, const QString &workDir, const QString &taskName)
 {
-    const QStringList args = QProcess::splitCommand(command);
-    if (args.isEmpty()) {
-        emit flashFinished(false, tr("%1 失败：命令为空").arg(taskName));
-        return;
-    }
     m_busy = true;
     m_taskName = taskName;
     emit logLine(QString("[%1] $ %2").arg(taskName, command));
 
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
-    m_process->setWorkingDirectory(workDir);
     connect(m_process, &QProcess::readyReadStandardOutput, this, [this] {
         const auto lines = QString::fromLocal8Bit(m_process->readAllStandardOutput())
                                .split('\n', Qt::SkipEmptyParts);
@@ -90,7 +85,12 @@ void FlashManager::run(const QString &command, const QString &workDir, const QSt
             emit flashFinished(false, tr("%1 失败：进程无法启动").arg(m_taskName));
         }
     });
-    m_process->start(args.first(), args.mid(1));
+    if (!ProcessRunner::start(m_process, command, workDir)) {
+        m_process->deleteLater();
+        m_process = nullptr;
+        m_busy = false;
+        emit flashFinished(false, tr("%1 失败：命令为空").arg(taskName));
+    }
 }
 
 void FlashManager::stop()

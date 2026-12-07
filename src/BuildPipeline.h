@@ -32,7 +32,7 @@ private slots:
     void onProcessFinished(int exitCode);
 
 private:
-    void runStage(int stage);
+    void advanceStage(int next);
     void fail(const QString &reason);
     void finish(bool ok, const QString &summary);
     QString expandTemplate(const QString &tpl) const;

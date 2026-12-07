@@ -23,6 +23,9 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     bool openProjectFile(const QString &path);
 
+public slots:
+    void startBuild();
+
 protected:
     void closeEvent(QCloseEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -37,7 +40,6 @@ private slots:
     void removeSelectedFile();
     void setTopModule();
     void openTreeItem(QTreeWidgetItem *item, int column);
-    void startBuild();
     void stopBuild();
     void flashBoard();
     void detectBoard();

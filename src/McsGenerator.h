@@ -28,6 +28,27 @@ inline QByteArray bitPayload(const QByteArray &bit)
     return {};
 }
 
+// 解析 .bit 头部字段（key 'b' 为器件名，如 3s100ecp132），用于烧录前器件匹配预检
+inline QString bitPartName(const QByteArray &bit)
+{
+    int pos = 13;
+    while (pos < bit.size()) {
+        const char key = bit.at(pos++);
+        if (key == 'e')
+            return {};
+        if (pos + 2 > bit.size())
+            return {};
+        const int n = (quint8(bit.at(pos)) << 8) | quint8(bit.at(pos + 1));
+        pos += 2;
+        if (pos + n > bit.size())
+            return {};
+        if (key == 'b')
+            return QString::fromLatin1(bit.mid(pos, n)).trimmed();
+        pos += n;
+    }
+    return {};
+}
+
 inline QString record(quint16 addr, quint8 type, const QByteArray &body)
 {
     QByteArray b;
@@ -58,7 +79,12 @@ inline QString fromBitFile(const QString &bitPath, QString *error)
     }
     QStringList lines;
     for (int base = 0; base < payload.size(); base += 0x10000) {
-        lines << record(0, 0x04, QByteArray{char(base >> 16), char((base >> 8) & 0xff)});
+        // Intel MCS 类型 04：高 16 位线性地址，大端（注意不能用 QByteArray{char,char}，
+        // 它会匹配 (size, fill) 构造函数）
+        QByteArray ulba;
+        ulba.append(char((base >> 24) & 0xff));
+        ulba.append(char((base >> 16) & 0xff));
+        lines << record(0, 0x04, ulba);
         const QByteArray chunk = payload.mid(base, 0x10000);
         for (int off = 0; off < chunk.size(); off += 16)
             lines << record(quint16(off), 0x00, chunk.mid(off, 16));

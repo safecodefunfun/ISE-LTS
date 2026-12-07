@@ -30,7 +30,7 @@ public:
     bool openProjectFile(const QString &path);
 
 public slots:
-    void startBuild();
+    void startBuild(bool force = false);
     void startSimulation();
 
 protected:
@@ -99,6 +99,7 @@ private:
     QHash<QString, CodeEditor *> m_openEditors;
 
     QAction *m_buildAction = nullptr;
+    QAction *m_rebuildAction = nullptr;
     QAction *m_stopAction = nullptr;
     QAction *m_flashAction = nullptr;
     QAction *m_flashPlatformAction = nullptr;

@@ -52,6 +52,34 @@
 - [x] UI 功能：最近工程列表（8 条，QSettings 持久化）、多 UCF 自动合并（build/merged.ucf）、深色主题（Fusion + QPalette，持久化）
 - [x] MCP `simulate_project`：Verilog 自动 testbench / VHDL 走 GHDL，返回 VCD 路径；`loadProject` 约束检查下放至 build_project（仿真无需 UCF）
 
+## M6 — 技术债偿还（v0.6.0）
+
+- [x] 消除脆弱正则解析：新增 `VerilogPorts` 词法级端口解析器（ANSI / 非 ANSI 头、参数化位宽求值、方向/位宽继承、注释与属性剥离），构建前 LOC 检查覆盖全部 UCF（含 `<i>` 总线记法与 `[*]` 通配）；构建后再用综合网表 `<top>.json` 做权威端口核对兜底。MCP `simulate_project` 的 testbench 生成同步换用同逻辑 JS 解析器
+- [x] 错误解释加固：`ErrorExplainer` 增加 `paths.json` 结构化时序核对（直接读 slack 数值，不依赖工具链措辞）；规则全部未命中时输出通用兜底解释块（关键错误行 + 排查建议），不再只留退出码
+- [x] 多实例互斥：GUI 单实例锁（QLockFile）；GUI 与 MCP 共用跨进程板卡锁文件协议（`%TEMP%/iselts-board.lock`，陈旧锁 120 s 自动清理），烧录 / 检测全程持锁，杜绝两进程抢板卡
+- [x] 烧录校验：烧录前解析 `.bit` 头部器件字段与 JTAG 链实板器件比对（不符直接拦截，不执行烧录）；烧录后 `djtgcfg loop` IDCODE 回读 100 次校验。边界如实记录：djtgcfg 不支持位流读回，校验为器件级
+- [x] 增量构建：源文件 / UCF / 器件 / 顶层 / 命令做 SHA-256 指纹缓存（`build/.iselts-build.json`，GUI 与 MCP 共用），输入未变且产物存在时跳过构建；GUI Ctrl+F5 强制重建、MCP `force=true`
+- [x] 顺带修复（自检暴露）：MCS 类型 04 记录构造 bug（`QByteArray{char,char}` 误匹配 (size, fill) 构造导致记录体残缺）与扩展线性地址字节序（改为 Intel 标准大端），实板平台 Flash 重新验证通过；`build.log` 落盘补全警告与摘要行
+
+## 测试记录（v0.6.0）
+
+M6 冒烟套件 `mcp/test-m6.mjs`（12/12 通过）：
+
+| 用例 | 场景 | 结果 |
+| --- | --- | --- |
+| M6-1 | 增量缓存（命中 / force 绕过 / 源码变化失效） | 4/4 通过 |
+| M6-2 | 非 ANSI 头 + 参数位宽仿真（testbench 位宽正确） | 2/2 通过 |
+| M6-3 | 板卡锁占用时烧录 / 检测拒绝 | 2/2 通过 |
+| M6-4 | 实板烧录：器件预检 + IDCODE 回读 100 次 | 通过 |
+| M6-5 | 器件不符（250E→100E 板）预检拦截，未执行烧录 | 通过 |
+| M6-6 | 平台 Flash（新 MCS 字节序）实板烧录 + Intel 标准地址记录 | 2/2 通过 |
+
+C++ 内置自检 `iselts.exe --selftest`（17/17 通过）：端口解析 4 例、UCF 约束集合 / 总线逐位 / 网表核对 3 例、错误解释 4 例、增量指纹 3 例、bit 头 / MCS 3 例。
+
+GUI 端到端：非 ANSI 工程构建前警告与网表核对均正确列出 `cnt[0..3]`；二次构建命中增量跳过；第二实例被单实例锁拦截。
+
+回归：`test-suite.mjs --no-flash` 9/9、`test-m5.mjs` 5/5（含实板平台 Flash）。
+
 ## 测试记录（v0.5.0）
 
 M5 冒烟套件 `mcp/test-m5.mjs`（5/5 通过）：
@@ -92,5 +120,8 @@ M5 冒烟套件 `mcp/test-m5.mjs`（5/5 通过）：
 | --- | --- | --- |
 | Digilent USB 烧录兼容性 | 实板确诊板载 USB 非 FTDI，openFPGALoader 不适用；已回退 Digilent Adept（djtgcfg）并实板烧录成功 | ✅ 已解决 |
 | 开源时序模型覆盖为 ISE 子集 | 特性白名单，未验证特性拒绝生成 | M2 |
-| 缺 LOC 时工具链静默随机分配引脚 | 应用构建前解析顶层端口与 UCF 比对，输出 [警告] 列出未约束端口 | ✅ v0.4.0 |
+| 缺 LOC 时工具链静默随机分配引脚 | 词法级端口解析（ANSI/非 ANSI/参数位宽）构建前警告 + 综合网表权威核对；覆盖全部 UCF 与 `<i>`/`[*]` 记法 | ✅ v0.6.0 |
+| 错误解释依赖工具链措辞、未知错误无兜底 | paths.json 结构化时序核对 + 通用兜底解释块 | ✅ v0.6.0 |
+| 多实例抢占板卡 | GUI 单实例锁 + GUI/MCP 共用跨进程板卡锁 | ✅ v0.6.0 |
+| 烧录无校验 | 烧录前器件匹配预检 + 烧录后 IDCODE 回读（djtgcfg 无位流读回，器件级校验） | ✅ v0.6.0 |
 | 学期工期有限 | 严守业务范围，先闭环后优化 | 持续 |

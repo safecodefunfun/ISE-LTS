@@ -1,13 +1,13 @@
 #include "BuildPipeline.h"
+#include "BuildCache.h"
 #include "ProcessRunner.h"
+#include "VerilogPorts.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
-#include <QRegularExpression>
-#include <QSet>
 
 BuildPipeline::BuildPipeline(QObject *parent) : QObject(parent) {}
 
@@ -55,7 +55,7 @@ QString BuildPipeline::expandTemplate(const QString &tpl) const
     return out;
 }
 
-void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &config)
+void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &config, bool force)
 {
     if (m_running)
         return;
@@ -85,16 +85,32 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
     }
 
     const QString command = expandTemplate(m_config.buildTemplate);
+    m_command = command;
+    m_fingerprint = BuildCache::fingerprint(project, command);
+
+    if (!force && !m_config.dryRun && BuildCache::isUpToDate(project, m_fingerprint)) {
+        const QString bit = QDir(project.buildDir()).filePath(project.topModule + ".bit");
+        log(tr("=== 增量构建：工程 %1 ===").arg(project.name));
+        log(tr("[增量] 源文件 / 约束 / 器件 / 命令均未变化，复用上次构建产物（Ctrl+F5 强制重建）"));
+        for (int i = 0; i < StageCount; ++i) {
+            emit stageStarted(i, stageName(i));
+            emit stageFinished(i, true);
+        }
+        finish(true, tr("增量构建：输入未变化，复用 %1（%2 字节）")
+                         .arg(bit).arg(QFileInfo(bit).size()));
+        return;
+    }
+
     m_running = true;
     m_currentStage = Synthesize;
-    emit logLine(tr("=== 开始构建：工程 %1 | 器件 %2 | 顶层 %3 ===")
+    log(tr("=== 开始构建：工程 %1 | 器件 %2 | 顶层 %3 ===")
                      .arg(project.name, project.device, project.topModule));
     warnUnconstrainedPorts();
-    emit logLine(QString("$ %1").arg(command));
+    log(QString("$ %1").arg(command));
     emit stageStarted(Synthesize, stageName(Synthesize));
 
     if (m_config.dryRun) {
-        emit logLine(tr("[演示模式] 不实际调用工具链"));
+        log(tr("[演示模式] 不实际调用工具链"));
         for (int i = 0; i < StageCount; ++i)
             emit stageFinished(i, true);
         finish(true, tr("演示模式流程校验完成（未生成真实比特流）"));
@@ -114,13 +130,19 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
             this, [this](int code, QProcess::ExitStatus) { onProcessFinished(code); });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) {
-            emit logLine(tr("进程启动失败：%1").arg(m_process->errorString()));
+            log(tr("进程启动失败：%1").arg(m_process->errorString()));
             onProcessFinished(-1);
         }
     });
     if (!ProcessRunner::start(m_process, command, m_project.dir)) {
         onProcessFinished(-1);
     }
+}
+
+void BuildPipeline::log(const QString &line)
+{
+    m_logLines << line;
+    emit logLine(line);
 }
 
 void BuildPipeline::warnUnconstrainedPorts()
@@ -131,49 +153,23 @@ void BuildPipeline::warnUnconstrainedPorts()
         if (f.open(QIODevice::ReadOnly | QIODevice::Text))
             source += QString::fromUtf8(f.readAll()) + "\n";
     }
-    const QRegularExpression moduleRe(
-        QString("module\\s+%1\\s*\\(([^;]*?)\\)\\s*;").arg(QRegularExpression::escape(m_project.topModule)),
-        QRegularExpression::DotMatchesEverythingOption);
-    const auto m = moduleRe.match(source);
-    if (!m.hasMatch())
-        return;
-
-    QSet<QString> constrained;
-    QFile ucf(m_project.primaryUcf());
-    if (ucf.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        const QString text = QString::fromUtf8(ucf.readAll());
-        const QRegularExpression locRe("NET\\s+\"([^\"]+)\"\\s+LOC");
-        auto it = locRe.globalMatch(text);
-        while (it.hasNext())
-            constrained.insert(it.next().captured(1));
-    }
-
-    QStringList missing;
-    const QRegularExpression nameRe("(\\w+)\\s*$");
-    const QRegularExpression rangeRe("\\[(\\d+):(\\d+)\\]");
-    for (const auto &chunk : m.captured(1).split(',')) {
-        const auto nm = nameRe.match(chunk.trimmed());
-        if (!nm.hasMatch())
-            continue;
-        const QString name = nm.captured(1);
-        auto range = rangeRe.match(chunk);
-        if (!range.hasMatch()) {
-            const QRegularExpression declRe(
-                QString("(?:input|output|inout)[^;]*?\\[(\\d+):(\\d+)\\][^;]*?\\b%1\\b").arg(name));
-            range = declRe.match(source);
-        }
-        if (range.hasMatch()) {
-            const int a = range.captured(1).toInt(), b = range.captured(2).toInt();
-            for (int i = qMin(a, b); i <= qMax(a, b); ++i)
-                if (!constrained.contains(QString("%1[%2]").arg(name).arg(i)))
-                    missing << QString("%1[%2]").arg(name).arg(i);
-        } else if (!constrained.contains(name)) {
-            missing << name;
-        }
-    }
+    const auto ports = VerilogPorts::parseTopPorts(source, m_project.topModule);
+    if (ports.isEmpty())
+        return; // 解析不了不误报，构建后由网表核对兜底
+    const auto constrained = VerilogPorts::constrainedNets(m_project.constraints);
+    const QStringList missing = VerilogPorts::missingLocs(ports, constrained);
     if (!missing.isEmpty())
-        emit logLine(tr("[警告] 以下端口未在 UCF 中指定 LOC，工具链将随机分配引脚（板卡行为可能与预期不符）：%1")
+        log(tr("[警告] 以下端口未在 UCF 中指定 LOC，工具链将随机分配引脚（板卡行为可能与预期不符）：%1")
                          .arg(missing.join(", ")));
+}
+
+void BuildPipeline::verifyPortsAgainstNetlist()
+{
+    const QString netlist = QDir(m_project.buildDir()).filePath(m_project.topModule + ".json");
+    const auto constrained = VerilogPorts::constrainedNets(m_project.constraints);
+    const QStringList missing = VerilogPorts::missingLocsFromNetlist(netlist, m_project.topModule, constrained);
+    if (!missing.isEmpty())
+        log(tr("[警告] 综合网表核对：以下端口未约束 LOC，本次比特流中为随机引脚：%1").arg(missing.join(", ")));
 }
 
 void BuildPipeline::advanceStage(int next)
@@ -191,8 +187,7 @@ void BuildPipeline::onProcessOutput()
     const auto lines = text.split('\n', Qt::SkipEmptyParts);
     for (const auto &raw : lines) {
         const QString line = raw.trimmed();
-        m_logLines << line;
-        emit logLine(line);
+        log(line);
         if (m_currentStage == Synthesize && line.contains("Netlist:"))
             advanceStage(PlaceRoute);
         else if (m_currentStage == PlaceRoute && line.contains("Placed and routed"))
@@ -220,6 +215,8 @@ void BuildPipeline::onProcessFinished(int exitCode)
         return;
     }
     emit stageFinished(m_currentStage, true);
+    verifyPortsAgainstNetlist();
+    BuildCache::store(m_project, m_fingerprint, m_command);
     const QDir build(m_project.buildDir());
     const QString bit = build.filePath(m_project.topModule + ".bit");
     const qint64 size = QFileInfo(bit).size();
@@ -242,7 +239,7 @@ void BuildPipeline::stop()
 
 void BuildPipeline::fail(const QString &reason)
 {
-    emit logLine(tr("[错误] %1").arg(reason));
+    log(tr("[错误] %1").arg(reason));
     finish(false, reason);
 }
 
@@ -250,11 +247,11 @@ void BuildPipeline::finish(bool ok, const QString &summary)
 {
     m_running = false;
     m_currentStage = -1;
+    log(QString("=== %1 ===").arg(summary));
     if (!m_logLines.isEmpty()) {
         QFile f(QDir(m_project.buildDir()).filePath("build.log"));
         if (f.open(QIODevice::WriteOnly | QIODevice::Text))
             f.write(m_logLines.join('\n').toUtf8());
     }
-    emit logLine(QString("=== %1 ===").arg(summary));
     emit buildFinished(ok, summary);
 }

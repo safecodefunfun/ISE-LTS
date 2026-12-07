@@ -192,7 +192,9 @@ void MainWindow::setupMenus()
     fileMenu->addAction(tr("退出(&X)"), QKeySequence::Quit, this, &QWidget::close);
 
     auto *buildMenu = menuBar()->addMenu(tr("构建(&B)"));
-    m_buildAction = buildMenu->addAction(tr("一键构建"), QKeySequence(Qt::Key_F5), this, &MainWindow::startBuild);
+    m_buildAction = buildMenu->addAction(tr("一键构建"), QKeySequence(Qt::Key_F5), this, [this] { startBuild(false); });
+    m_rebuildAction = buildMenu->addAction(tr("强制重新构建（忽略增量缓存）"), QKeySequence(Qt::CTRL | Qt::Key_F5),
+                                           this, [this] { startBuild(true); });
     m_stopAction = buildMenu->addAction(tr("停止构建"), QKeySequence(Qt::SHIFT | Qt::Key_F5), this, &MainWindow::stopBuild);
     m_stopAction->setEnabled(false);
 
@@ -228,7 +230,7 @@ void MainWindow::setupMenus()
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     helpMenu->addAction(tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.5.0（M5）</b><br>"
+            tr("<b>ISE(LTS) v0.6.0（M6）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
                "构建：silinx-fpga 一体化综合/布线/时序/比特流；烧录：Digilent Adept（含平台 Flash 持久化）；仿真：Icarus Verilog + VCD 波形。<br>"
                "工具链均为开源组件，路径与命令模板可在“工具链设置”中配置。"));
@@ -501,7 +503,7 @@ void MainWindow::refreshProjectTree()
     updateWindowTitle();
 }
 
-void MainWindow::startBuild()
+void MainWindow::startBuild(bool force)
 {
     if (m_pipeline.isRunning())
         return;
@@ -524,7 +526,7 @@ void MainWindow::startBuild()
     m_progress->setVisible(true);
     m_progress->setValue(0);
     setBuildActionsEnabled(false);
-    m_pipeline.start(m_projectManager.project(), m_toolchain);
+    m_pipeline.start(m_projectManager.project(), m_toolchain, force);
 }
 
 void MainWindow::stopBuild()
@@ -613,6 +615,7 @@ void MainWindow::applyTheme(bool dark)
 void MainWindow::setBuildActionsEnabled(bool idle)
 {
     m_buildAction->setEnabled(idle);
+    m_rebuildAction->setEnabled(idle);
     m_stopAction->setEnabled(!idle);
 }
 
@@ -636,8 +639,9 @@ void MainWindow::onBuildFinished(bool ok, const QString &summary)
     statusBar()->showMessage(summary, 10000);
     if (ok) {
         loadReport();
-    } else {
-        const QString explanation = ErrorExplainer::explainBuild(m_buildLog->toPlainText());
+    } else if (!summary.contains(tr("已停止"))) {
+        const QString explanation = ErrorExplainer::explainBuild(m_buildLog->toPlainText(),
+                                                                 m_projectManager.project().buildDir());
         if (!explanation.isEmpty())
             m_buildLog->appendPlainText(explanation);
     }

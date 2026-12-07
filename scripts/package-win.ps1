@@ -2,7 +2,7 @@
 # 用法: powershell -File scripts/package-win.ps1 [-QtDir <Qt mingw_64 目录>]
 param(
     [string]$QtDir = "$env:USERPROFILE\Qt\6.8.3\mingw_64",
-    [string]$Version = "0.5.0"
+    [string]$Version = "0.6.0"
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent

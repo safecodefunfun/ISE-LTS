@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ISELTS VERSION 0.5.0 LANGUAGES CXX)
+project(ISELTS VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,6 +38,13 @@ qt_add_executable(iselts WIN32
     src/WaveformWidget.h
     src/SimManager.cpp
     src/SimManager.h
+    src/VerilogPorts.cpp
+    src/VerilogPorts.h
+    src/BoardLock.cpp
+    src/BoardLock.h
+    src/BuildCache.cpp
+    src/BuildCache.h
+    src/SelfTest.cpp
 )
 
 target_link_libraries(iselts PRIVATE Qt6::Widgets)

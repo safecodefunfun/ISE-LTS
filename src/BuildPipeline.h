@@ -16,7 +16,7 @@ public:
     explicit BuildPipeline(QObject *parent = nullptr);
     bool isRunning() const { return m_running; }
 
-    void start(const ProjectData &project, const ToolchainConfig &config);
+    void start(const ProjectData &project, const ToolchainConfig &config, bool force = false);
     void stop();
 
     static QString stageName(int stage);
@@ -35,13 +35,17 @@ private:
     void advanceStage(int next);
     void fail(const QString &reason);
     void finish(bool ok, const QString &summary);
+    void log(const QString &line);
     void warnUnconstrainedPorts();
+    void verifyPortsAgainstNetlist();
     QString expandTemplate(const QString &tpl) const;
 
     QProcess *m_process = nullptr;
     ProjectData m_project;
     ToolchainConfig m_config;
     QStringList m_logLines;
+    QString m_command;
+    QString m_fingerprint;
     int m_currentStage = -1;
     bool m_running = false;
     bool m_stopping = false;

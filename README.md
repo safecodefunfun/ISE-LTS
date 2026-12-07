@@ -38,8 +38,17 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态；MCP 闭环含实板烧录 | ✅ v0.3.0 |
 | M4 | 时序/资源可视化、关键路径分析、初学者错误解释、windeployqt 便携版打包与 GitHub Releases 发布 | ✅ v0.4.0 |
 | M5 | 功能补全：平台 Flash 持久化烧录、Verilog/VHDL 仿真 + VCD 波形查看、编辑器补全/模板/结构检查、最近工程/多 UCF/深色主题 | ✅ v0.5.0 |
+| M6 | 技术债偿还：词法级端口解析 + 网表核对、错误解释结构化与兜底、单实例/板卡互斥、烧录预检与 IDCODE 校验、增量构建缓存 | ✅ v0.6.0 |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
+
+## 功能特性（M6）
+
+- **增量构建**：源文件 / UCF / 器件 / 顶层 / 命令做 SHA-256 指纹缓存，输入未变化时 F5 直接复用上次比特流；「构建 → 强制重新构建」（Ctrl+F5）或 MCP `force=true` 绕过缓存。
+- **烧录预检与校验**：烧录前解析 `.bit` 器件字段与 JTAG 链实板器件比对，不符直接拦截（不执行烧录）；烧录后 `djtgcfg loop` IDCODE 回读 100 次校验。djtgcfg 不支持位流读回，校验为器件级。
+- **单实例与板卡互斥**：GUI 仅允许单实例；GUI 与 MCP 共用跨进程板卡锁，烧录 / 检测全程持锁，两个进程不会同时抢板卡。
+- **健壮的端口解析**：构建前 LOC 检查采用词法级 Verilog 解析（ANSI / 非 ANSI 头、参数化位宽、方向继承），覆盖全部 UCF（含 `<i>` 总线记法与 `[*]` 通配）；构建后再用综合网表做权威核对。
+- **错误解释加固**：时序违例直接读 `paths.json` 结构化裕量数值；规则未覆盖的失败也会给出关键错误行与排查建议，不再只留退出码。
 
 ## 功能特性（M5）
 
@@ -54,7 +63,7 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 
 - **工程管理**：新建 / 打开工程（`.ilsproj` JSON 格式），管理 Verilog 源文件与 UCF 引脚约束，设置顶层模块，目标器件默认 BASYS2（xc3s250e-cp132-4 / xc3s100e-cp132-4）。
 - **代码编辑**：Verilog / UCF 语法高亮、行号、当前行高亮、多标签编辑。
-- **一键构建**（F5）：调用 `silinx-fpga build` 一体化完成综合 → 布局布线 → 时序分析 → 比特流；UI 按日志实时推进三阶段进度条，失败即终止；工具路径与命令模板可配置。
+- **一键构建**（F5）：调用 `silinx-fpga build` 一体化完成综合 → 布局布线 → 时序分析 → 比特流；输入未变化时命中增量缓存直接复用产物（Ctrl+F5 强制重建）；UI 按日志实时推进三阶段进度条，失败即终止；工具路径与命令模板可配置。
 - **命令行构建**：`iselts.exe <工程.ilsproj> --build` 打开工程并自动构建，便于脚本与 AI Agent 集成。
 - **烧录**（F7）：经 Digilent Adept `djtgcfg prog -d Basys2 -i 0 -f <bit>` 下载 `.bit` 到板卡，板卡检测用 `djtgcfg enum`。BASYS2 板载 USB 为 Atmel AT90USB2 + Adept 固件（非 FTDI），openFPGALoader 的 libftdi 通道不适用，故采用 Adept 官方协议。
 - **日志与报告**：构建 / 烧录分离日志页；双击含 `文件:行号` 的错误日志行直接跳转源码；报告页展示 `<top>_stat.txt`（资源占用）与 `timing.txt`（时序）。
@@ -117,7 +126,7 @@ cmake --build build
 }
 ```
 
-工具：`build_project` / `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`（`index=1` 烧平台 Flash，自动 bit→MCS）/ `simulate_project`（Verilog 自动 testbench / VHDL 走 GHDL，生成 VCD）。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 → 检测 Basys2-100 → 实板烧录成功）。
+工具：`build_project`（`force=true` 强制重建，默认命中增量缓存）/ `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`（`index=1` 烧平台 Flash，自动 bit→MCS；含器件预检与 IDCODE 校验）/ `simulate_project`（Verilog 自动 testbench / VHDL 走 GHDL，生成 VCD）。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 → 检测 Basys2-100 → 实板烧录成功）。
 
 ## 实板验证记录
 
@@ -136,6 +145,8 @@ cmake --build build
 
 - **MCP 多场景套件**：`cd mcp && node test-suite.mjs`（`--no-flash` 跳过实板），11 例覆盖正常设计 / 组合逻辑 / 时序违例 / 语法错误 / 缺失模块 / 缺引脚约束 / 不支持器件 / 板卡检测 / 实板烧录 / 器件不符拦截，当前 11/11 通过。
 - **M5 冒烟套件**：`node test-m5.mjs`，5 例覆盖 Verilog 仿真 / VHDL 仿真 / 平台 Flash 烧录 / MCS 生成 / 工具注册，当前 5/5 通过。
+- **M6 技术债套件**：`node test-m6.mjs`（`--no-flash` 跳过实板），12 例覆盖增量缓存 / 非 ANSI 端口解析 / 板卡互斥 / 烧录预检与 IDCODE 校验 / MCS 字节序，当前 12/12 通过。
+- **C++ 内置自检**：`iselts.exe --selftest`，17 例覆盖端口解析 / UCF 约束 / 网表核对 / 错误解释 / 增量指纹 / MCS 生成，当前 17/17 通过。
 - **MCP 闭环**：`npm test`（构建 → 状态 → 报告 → 检测 → 烧录）。
 - 测试记录与截图见 [docs/roadmap.md](docs/roadmap.md)。
 

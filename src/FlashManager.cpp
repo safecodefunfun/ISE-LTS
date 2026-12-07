@@ -1,13 +1,100 @@
 #include "FlashManager.h"
+#include "BoardLock.h"
 #include "McsGenerator.h"
 #include "ProcessRunner.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 
+namespace {
+
+// 同步执行 djtgcfg 子命令（init / loop），用于预检与校验
+bool runSync(const QString &program, const QStringList &args, QString *output, int timeoutMs = 15000)
+{
+    QProcess p;
+    p.setProcessChannelMode(QProcess::MergedChannels);
+    p.start(program, args);
+    if (!p.waitForStarted(5000))
+        return false;
+    if (!p.waitForFinished(timeoutMs)) {
+        p.kill();
+        p.waitForFinished(3000);
+        return false;
+    }
+    if (output)
+        *output = QString::fromLocal8Bit(p.readAllStandardOutput());
+    return p.exitCode() == 0;
+}
+
+QString loaderArg(const QString &command, const QString &flag, const QString &fallback)
+{
+    const QRegularExpression re(QString("(?:^|\\s)%1\\s+(\\S+)").arg(QRegularExpression::escape(flag)));
+    const auto m = re.match(command);
+    return m.hasMatch() ? m.captured(1) : fallback;
+}
+
+}
+
 FlashManager::FlashManager(QObject *parent) : QObject(parent) {}
+
+void FlashManager::unlock()
+{
+    if (m_locked) {
+        BoardLock::release();
+        m_locked = false;
+    }
+}
+
+bool FlashManager::preflight(const QString &bitFile, const QString &command, const ToolchainConfig &config)
+{
+    QFile f(bitFile);
+    if (!f.open(QIODevice::ReadOnly))
+        return true;
+    const QString part = McsGenerator::bitPartName(f.readAll()).toLower();
+    if (part.isEmpty()) {
+        emit logLine(tr("[预检] 无法解析比特流器件字段，跳过器件匹配预检"));
+        return true;
+    }
+    const QString dev = loaderArg(command, "-d", QStringLiteral("Basys2"));
+    QString out;
+    if (!runSync(config.loaderPath, {"init", "-d", dev}, &out)) {
+        emit logLine(tr("[预检] JTAG 链初始化失败（板卡未连接或被占用）：\n%1").arg(out.trimmed()));
+        return false;
+    }
+    const QRegularExpression re("Device\\s+0:\\s*(\\S+)");
+    const auto m = re.match(out);
+    if (!m.hasMatch()) {
+        emit logLine(tr("[预检] 无法解析 JTAG 链器件列表，跳过器件匹配预检"));
+        return true;
+    }
+    QString chain = m.captured(1).toLower();
+    if (chain.startsWith(QStringLiteral("xc")))
+        chain.remove(0, 2);
+    if (!part.startsWith(chain)) {
+        emit logLine(tr("[错误] 器件不符：比特流目标 %1，板上 FPGA 为 %2。请按实板器件重新构建后再烧录（本次未执行烧录）。")
+                         .arg(part, m.captured(1)));
+        return false;
+    }
+    emit logLine(tr("[预检] 器件匹配：比特流 %1 ↔ 板上 %2").arg(part, m.captured(1)));
+    return true;
+}
+
+bool FlashManager::verifyIdcode(const QString &command, const QString &loaderPath)
+{
+    const QString dev = loaderArg(command, "-d", QStringLiteral("Basys2"));
+    const QString idx = loaderArg(command, "-i", QStringLiteral("0"));
+    QString out;
+    const bool ok = runSync(loaderPath, {"loop", "-d", dev, "-i", idx, "-c", "100"}, &out, 20000)
+                  && out.contains("successfully looped");
+    if (ok)
+        emit logLine(tr("[校验] IDCODE 回读 100 次通过，JTAG 链完好（djtgcfg 不支持位流读回，校验为器件级）。"));
+    else
+        emit logLine(tr("[校验] 烧录后 IDCODE 回读失败：\n%1").arg(out.trimmed()));
+    return ok;
+}
 
 void FlashManager::flash(const QString &bitFile, const QString &workDir, const ToolchainConfig &config)
 {
@@ -32,7 +119,19 @@ void FlashManager::flash(const QString &bitFile, const QString &workDir, const T
         emit flashFinished(false, tr("烧录失败：烧录器未配置"));
         return;
     }
-    run(command, workDir, tr("烧录"));
+    QString err;
+    if (!BoardLock::tryAcquire(&err)) {
+        emit logLine(tr("[错误] %1").arg(err));
+        emit flashFinished(false, tr("烧录失败：板卡被占用"));
+        return;
+    }
+    m_locked = true;
+    if (!preflight(bitFile, command, config)) {
+        unlock();
+        emit flashFinished(false, tr("烧录失败：预检未通过"));
+        return;
+    }
+    run(command, workDir, tr("烧录"), true, config.loaderPath);
 }
 
 void FlashManager::flashPlatform(const QString &bitFile, const QString &workDir, const ToolchainConfig &config)
@@ -75,7 +174,18 @@ void FlashManager::flashPlatform(const QString &bitFile, const QString &workDir,
         emit flashFinished(false, tr("Flash 烧录失败：烧录器未配置"));
         return;
     }
-    run(command, workDir, tr("Flash 烧录"));
+    if (!BoardLock::tryAcquire(&err)) {
+        emit logLine(tr("[错误] %1").arg(err));
+        emit flashFinished(false, tr("Flash 烧录失败：板卡被占用"));
+        return;
+    }
+    m_locked = true;
+    if (!preflight(bitFile, command, config)) {
+        unlock();
+        emit flashFinished(false, tr("Flash 烧录失败：预检未通过"));
+        return;
+    }
+    run(command, workDir, tr("Flash 烧录"), true, config.loaderPath);
 }
 
 void FlashManager::detectBoard(const ToolchainConfig &config)
@@ -94,10 +204,18 @@ void FlashManager::detectBoard(const ToolchainConfig &config)
         emit flashFinished(false, tr("检测失败：烧录器未配置"));
         return;
     }
-    run(command, QDir::homePath(), tr("检测板卡"));
+    QString err;
+    if (!BoardLock::tryAcquire(&err)) {
+        emit logLine(tr("[错误] %1").arg(err));
+        emit flashFinished(false, tr("检测失败：板卡被占用"));
+        return;
+    }
+    m_locked = true;
+    run(command, QDir::homePath(), tr("检测板卡"), false, config.loaderPath);
 }
 
-void FlashManager::run(const QString &command, const QString &workDir, const QString &taskName)
+void FlashManager::run(const QString &command, const QString &workDir, const QString &taskName, bool verify,
+                       const QString &loaderPath)
 {
     m_busy = true;
     m_taskName = taskName;
@@ -112,14 +230,22 @@ void FlashManager::run(const QString &command, const QString &workDir, const QSt
             emit logLine(line.trimmed());
     });
     connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this](int code, QProcess::ExitStatus) {
+            this, [this, command, verify, loaderPath](int code, QProcess::ExitStatus) {
         m_process->deleteLater();
         m_process = nullptr;
         m_busy = false;
-        const bool ok = code == 0;
+        bool ok = code == 0;
+        QString failReason;
+        if (ok && verify && !verifyIdcode(command, loaderPath)) {
+            ok = false;
+            failReason = tr("%1 后校验失败（IDCODE 回读未通过）").arg(m_taskName);
+        }
+        unlock();
         emit flashFinished(ok, ok ? tr("%1 完成").arg(m_taskName)
-                                  : tr("%1 失败（退出码 %2），请检查板卡连接与驱动后重试")
-                                        .arg(m_taskName).arg(code));
+                                  : failReason.isEmpty()
+                                        ? tr("%1 失败（退出码 %2），请检查板卡连接与驱动后重试")
+                                              .arg(m_taskName).arg(code)
+                                        : failReason);
     });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) {
@@ -127,6 +253,7 @@ void FlashManager::run(const QString &command, const QString &workDir, const QSt
             m_process->deleteLater();
             m_process = nullptr;
             m_busy = false;
+            unlock();
             emit flashFinished(false, tr("%1 失败：进程无法启动").arg(m_taskName));
         }
     });
@@ -134,6 +261,7 @@ void FlashManager::run(const QString &command, const QString &workDir, const QSt
         m_process->deleteLater();
         m_process = nullptr;
         m_busy = false;
+        unlock();
         emit flashFinished(false, tr("%1 失败：命令为空").arg(taskName));
     }
 }

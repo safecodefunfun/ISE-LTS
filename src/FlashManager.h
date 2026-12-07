@@ -22,8 +22,14 @@ signals:
     void flashFinished(bool ok, const QString &summary);
 
 private:
-    void run(const QString &command, const QString &workDir, const QString &taskName);
+    void run(const QString &command, const QString &workDir, const QString &taskName, bool verify,
+             const QString &loaderPath);
+    bool preflight(const QString &bitFile, const QString &command, const ToolchainConfig &config);
+    bool verifyIdcode(const QString &command, const QString &loaderPath);
+    void unlock();
+
     QProcess *m_process = nullptr;
     bool m_busy = false;
+    bool m_locked = false;
     QString m_taskName;
 };

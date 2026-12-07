@@ -160,8 +160,16 @@ void WaveformWidget::wheelEvent(QWheelEvent *event)
 
 void WaveformWidget::mousePressEvent(QMouseEvent *event)
 {
+    if (event->button() != Qt::LeftButton)
+        return;
     m_dragging = true;
     m_lastMouse = event->pos();
+}
+
+void WaveformWidget::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton)
+        m_dragging = false;
 }
 
 void WaveformWidget::mouseMoveEvent(QMouseEvent *event)

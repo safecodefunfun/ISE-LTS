@@ -20,7 +20,7 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
                         ├─ nextpnr 打包/布局/布线 ──► routed.xdl + 时序/资源报告
                         └─ 位流写入器 ──► .bit（与 ISE bitgen 逐字节一致的基准）
                                               │
-                          BASYS2 板卡 ◄── openFPGALoader 烧录（Digilent USB）
+                          BASYS2 板卡 ◄── Digilent Adept（djtgcfg）JTAG 烧录
 ```
 
 ## 阶段规划
@@ -28,8 +28,8 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | M1 | Qt 桌面端骨架：工程管理、Verilog/UCF 编辑器、构建流水线封装、烧录入口、日志/报告面板、错误行跳转、演示模式 | ✅ v0.1.0 |
-| M2 | 工具链实测联调：silinx-fpga 一体化流程打通，示例工程生成真实比特流（169,286 字节，时序满足）；openFPGALoader 安装与检测验证；实板烧录待板卡接入 | ✅ v0.2.0（实板烧录待验证） |
-| M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态 | ✅ v0.3.0（MCP 闭环测试通过） |
+| M2 | 工具链实测联调：silinx-fpga 一体化流程打通，示例工程生成真实比特流；**实板烧录验证通过**（Basys2-100 / XC3S100E，72,738 字节，Programming succeeded） | ✅ v0.2.0 |
+| M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态；MCP 闭环含实板烧录 | ✅ v0.3.0 |
 | M4 | 时序报告可视化、资源占用图表、安装包发布（Win11 / Linux） | 计划中 |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
@@ -40,7 +40,7 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 - **代码编辑**：Verilog / UCF 语法高亮、行号、当前行高亮、多标签编辑。
 - **一键构建**（F5）：调用 `silinx-fpga build` 一体化完成综合 → 布局布线 → 时序分析 → 比特流；UI 按日志实时推进三阶段进度条，失败即终止；工具路径与命令模板可配置。
 - **命令行构建**：`iselts.exe <工程.ilsproj> --build` 打开工程并自动构建，便于脚本与 AI Agent 集成。
-- **烧录**（F7）：经 openFPGALoader 下载 `.bit` 到板卡（`-b basys2`），板卡检测使用 Digilent 协议（`--detect -c digilent`）。
+- **烧录**（F7）：经 Digilent Adept `djtgcfg prog -d Basys2 -i 0 -f <bit>` 下载 `.bit` 到板卡，板卡检测用 `djtgcfg enum`。BASYS2 板载 USB 为 Atmel AT90USB2 + Adept 固件（非 FTDI），openFPGALoader 的 libftdi 通道不适用，故采用 Adept 官方协议。
 - **日志与报告**：构建 / 烧录分离日志页；双击含 `文件:行号` 的错误日志行直接跳转源码；报告页展示 `<top>_stat.txt`（资源占用）与 `timing.txt`（时序）。
 - **演示模式**：未安装工具链时校验工程输入并打印将执行的完整命令，便于教学演示与界面验收。
 - **Windows npm  shim 兼容**：自动解析 `.cmd` 入口为 node + JS 直启，规避 cmd 引号转义问题。
@@ -74,7 +74,9 @@ cmake --build build
 | 工具 | 用途 | 获取方式 |
 | --- | --- | --- |
 | silinx-fpga | 综合（Yosys/WASM）+ 布局布线（nextpnr）+ 时序 + 比特流，一体化 | `npm install -g silinx-fpga`（Apache-2.0，需 Node.js） |
-| openFPGALoader | 烧录 / 板卡检测 | [openFPGALoader releases](https://github.com/trabucayre/openFPGALoader/releases)；Windows 可用 MSYS2 包 `mingw-w64-ucrt-x86_64-openFPGALoader` |
+| Digilent Adept（djtgcfg） | 烧录 / 板卡检测 | [Adept 下载页](https://digilent.com/reference/software/adept/start)：安装 Runtime + Utilities（Windows 默认位于 `C:\Program Files (x86)\Digilent\AdeptUtilities\djtgcfg.exe`） |
+
+> 烧录器也可换用 openFPGALoader（适用于 FTDI 下载线的板卡）；BASYS2 板载 USB 非 FTDI，实测不适用。
 
 命令模板支持占位符 `{sources} {top} {device} {ucf} {builddir} {bit}`，默认模板已按 silinx-fpga 0.6.0 实际 CLI 固化，可按需调整，无需改代码。
 
@@ -95,7 +97,13 @@ cmake --build build
 }
 ```
 
-工具：`build_project` / `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 8.2 s 生成与 GUI 一致的比特流）。
+工具：`build_project` / `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 → 检测 Basys2-100 → 实板烧录成功）。
+
+## 实板验证记录
+
+- 板卡：Digilent Basys2-100（XC3S100E-CP132），JTAG 链：器件 0 = XC3S100E（FPGA），器件 1 = XCF02S（平台 Flash）
+- 示例工程 blinky 按 `xc3s100e-cp132-4` 构建：72,738 字节，时序全满足（clk 最小周期 4.489 ns / 222.8 MHz）
+- GUI 与 MCP 两条路径均烧录成功（`Programming succeeded`）；设计行为：按住 BTN0（G12）时 LD0（M5）以约 3 Hz 闪烁（50 MHz 时钟 24 位分频），松开熄灭
 
 ## 范围边界
 

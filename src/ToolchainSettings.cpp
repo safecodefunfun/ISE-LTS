@@ -4,6 +4,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -18,8 +19,8 @@ ToolchainConfig ToolchainConfig::defaults()
 {
     ToolchainConfig c;
     c.buildTemplate = "\"{silinx}\" build {sources} --part {device} --top {top} --ucf \"{ucf}\" --out-dir \"{builddir}\" -o \"{bit}\"";
-    c.flashTemplate = "\"{loader}\" -b basys2 \"{bit}\"";
-    c.detectTemplate = "\"{loader}\" --detect -c digilent";
+    c.flashTemplate = "\"{loader}\" prog -d Basys2 -i 0 -f \"{bit}\"";
+    c.detectTemplate = "\"{loader}\" enum";
     return c;
 }
 
@@ -71,7 +72,7 @@ ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
         return edit;
     };
     m_silinx = addPathRow("silinx-fpga CLI", config.silinxPath);
-    m_loader = addPathRow("openFPGALoader", config.loaderPath);
+    m_loader = addPathRow("烧录器（djtgcfg）", config.loaderPath);
 
     auto *tplGroup = new QGroupBox(tr("命令模板（占位符：{sources} {top} {device} {ucf} {builddir} {bit}）"));
     auto *tplForm = new QFormLayout(tplGroup);
@@ -126,8 +127,17 @@ void ToolchainDialog::autoDetect()
 {
     if (m_silinx->text().isEmpty())
         m_silinx->setText(QStandardPaths::findExecutable("silinx-fpga"));
-    if (m_loader->text().isEmpty())
-        m_loader->setText(QStandardPaths::findExecutable("openFPGALoader"));
+    if (m_loader->text().isEmpty()) {
+        QString loader = QStandardPaths::findExecutable("djtgcfg");
+        if (loader.isEmpty()) {
+            const QString adept = "C:/Program Files (x86)/Digilent/AdeptUtilities/djtgcfg.exe";
+            if (QFileInfo::exists(adept))
+                loader = adept;
+        }
+        if (loader.isEmpty())
+            loader = QStandardPaths::findExecutable("openFPGALoader");
+        m_loader->setText(loader);
+    }
 }
 
 void ToolchainDialog::restoreDefaults()

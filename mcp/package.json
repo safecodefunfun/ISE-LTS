@@ -1,7 +1,7 @@
 {
   "name": "ise-lts-mcp",
   "version": "0.3.0",
-  "description": "MCP server for ISE(LTS): build / flash / detect / report for BASYS2 (Spartan-3E) via silinx-fpga and openFPGALoader",
+  "description": "MCP server for ISE(LTS): build / flash / detect / report for BASYS2 (Spartan-3E) via silinx-fpga and Digilent Adept (djtgcfg)",
   "type": "module",
   "bin": { "ise-lts-mcp": "server.mjs" },
   "scripts": {

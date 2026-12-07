@@ -26,8 +26,8 @@ void FlashManager::flash(const QString &bitFile, const QString &workDir, const T
         return;
     }
     if (config.loaderPath.isEmpty() || !QFileInfo::exists(config.loaderPath)) {
-        emit logLine(tr("[错误] openFPGALoader 未配置。请在“工具 → 工具链设置”中配置路径。"));
-        emit flashFinished(false, tr("烧录失败：openFPGALoader 未配置"));
+        emit logLine(tr("[错误] 烧录器（djtgcfg）未配置。请在“工具 → 工具链设置”中配置路径。"));
+        emit flashFinished(false, tr("烧录失败：烧录器未配置"));
         return;
     }
     run(command, workDir, tr("烧录"));
@@ -45,8 +45,8 @@ void FlashManager::detectBoard(const ToolchainConfig &config)
         return;
     }
     if (config.loaderPath.isEmpty() || !QFileInfo::exists(config.loaderPath)) {
-        emit logLine(tr("[错误] openFPGALoader 未配置，无法检测板卡。"));
-        emit flashFinished(false, tr("检测失败：openFPGALoader 未配置"));
+        emit logLine(tr("[错误] 烧录器（djtgcfg）未配置，无法检测板卡。"));
+        emit flashFinished(false, tr("检测失败：烧录器未配置"));
         return;
     }
     run(command, QDir::homePath(), tr("检测板卡"));

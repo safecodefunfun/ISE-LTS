@@ -154,9 +154,9 @@ void MainWindow::setupMenus()
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     helpMenu->addAction(tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.2.0（阶段二 M2）</b><br>"
+            tr("<b>ISE(LTS) v0.3.0（M3 + 实板验证）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
-               "构建流程：silinx-fpga 一体化完成 Yosys(WASM) 综合 → nextpnr 布局布线 → 时序分析 → 比特流生成，openFPGALoader 烧录。<br>"
+               "构建流程：silinx-fpga 一体化完成 Yosys(WASM) 综合 → nextpnr 布局布线 → 时序分析 → 比特流生成，Digilent Adept（djtgcfg）烧录。<br>"
                "工具链均为开源组件，路径与命令模板可在“工具链设置”中配置。"));
     });
 

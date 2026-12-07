@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const SILINX = process.env.ISELTS_SILINX || "silinx-fpga";
-const LOADER = process.env.ISELTS_LOADER || "openFPGALoader";
+const LOADER = process.env.ISELTS_LOADER || "djtgcfg";
 
 function findExecutable(name) {
   if (fs.existsSync(name)) return name;
@@ -20,6 +20,11 @@ function findExecutable(name) {
         if (fs.statSync(p).isFile()) return p;
       } catch {}
     }
+  }
+  if (name === "djtgcfg") {
+    const pf86 = process.env["ProgramFiles(x86)"] || path.join(process.env.SYSTEMDRIVE || "C:", "Program Files (x86)");
+    const adept = path.join(pf86, "Digilent", "AdeptUtilities", "djtgcfg.exe");
+    if (fs.existsSync(adept)) return adept;
   }
   if (name === "openFPGALoader" && process.env.USERPROFILE) {
     const bundled = path.join(process.env.USERPROFILE, "tools", "openFPGALoader", "ucrt64", "bin", "openFPGALoader.exe");
@@ -77,7 +82,7 @@ function loadProject(projectPath) {
   return {
     name: obj.name,
     dir,
-    device: obj.device || "xc3s250e-cp132-4",
+    device: obj.device || "xc3s100e-cp132-4",
     top: obj.topModule || "top",
     sources,
     ucf: constraints[0],
@@ -137,12 +142,14 @@ server.registerTool("build_project", {
 });
 
 server.registerTool("flash_bitstream", {
-  description: "将比特流烧录到 BASYS2 板卡（openFPGALoader -b basys2）。可传工程路径自动定位最新比特流，或直接传 .bit 路径",
+  description: "将比特流烧录到 BASYS2 板卡（Digilent Adept：djtgcfg prog）。可传工程路径自动定位最新比特流，或直接传 .bit 路径",
   inputSchema: {
     project: z.string().optional().describe(".ilsproj 工程文件路径"),
     bitstream: z.string().optional().describe(".bit 比特流文件路径（优先于 project）"),
+    device: z.string().optional().describe("Adept 设备名，默认 Basys2"),
+    index: z.number().int().optional().describe("JTAG 链器件序号，默认 0（FPGA；1 为平台 Flash）"),
   },
-}, async ({ project, bitstream }) => {
+}, async ({ project, bitstream, device, index }) => {
   try {
     let bit = bitstream;
     if (!bit) {
@@ -151,10 +158,12 @@ server.registerTool("flash_bitstream", {
     }
     bit = path.resolve(bit);
     if (!fs.existsSync(bit)) throw new Error(`比特流不存在: ${bit}，请先构建`);
-    const { code, output } = await run(LOADER, ["-b", "basys2", bit], { timeoutMs: 120000 });
+    const args = ["prog", "-d", device || "Basys2", "-i", String(index ?? 0), "-f", bit];
+    const { code, output } = await run(LOADER, args, { timeoutMs: 120000 });
+    const ok = code === 0 && /succeeded/i.test(output);
     return {
-      content: [{ type: "text", text: JSON.stringify({ ok: code === 0, exitCode: code, bitstream: bit, log: tail(output) }, null, 2) }],
-      isError: code !== 0,
+      content: [{ type: "text", text: JSON.stringify({ ok, exitCode: code, bitstream: bit, log: tail(output) }, null, 2) }],
+      isError: !ok,
     };
   } catch (e) {
     return { content: [{ type: "text", text: String(e.message || e) }], isError: true };
@@ -162,13 +171,14 @@ server.registerTool("flash_bitstream", {
 });
 
 server.registerTool("detect_board", {
-  description: "检测 Digilent USB 连接的 FPGA 板卡（openFPGALoader --detect -c digilent）",
+  description: "检测 Digilent USB 连接的 FPGA 板卡（djtgcfg enum）",
   inputSchema: {},
 }, async () => {
-  const { code, output } = await run(LOADER, ["--detect", "-c", "digilent"], { timeoutMs: 60000 });
+  const { code, output } = await run(LOADER, ["enum"], { timeoutMs: 60000 });
+  const ok = code === 0 && /Found [1-9]/.test(output);
   return {
-    content: [{ type: "text", text: JSON.stringify({ ok: code === 0, exitCode: code, log: tail(output) }, null, 2) }],
-    isError: code !== 0,
+    content: [{ type: "text", text: JSON.stringify({ ok, exitCode: code, log: tail(output) }, null, 2) }],
+    isError: !ok,
   };
 });
 

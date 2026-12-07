@@ -29,10 +29,19 @@ console.log("\n--- get_report (head) ---");
 const report = await client.callTool({ name: "get_report", arguments: { project } });
 console.log(report.content[0].text.split("\n").slice(0, 8).join("\n"));
 
-console.log("\n--- detect_board (no board expected) ---");
+console.log("\n--- detect_board ---");
 const detect = await client.callTool({ name: "detect_board", arguments: {} });
 console.log(detect.content[0].text);
+const detectResult = JSON.parse(detect.content[0].text);
+
+let flashOk = null;
+if (detectResult.ok) {
+  console.log("\n--- flash_bitstream ---");
+  const flash = await client.callTool({ name: "flash_bitstream", arguments: { project } });
+  console.log(flash.content[0].text);
+  flashOk = JSON.parse(flash.content[0].text).ok;
+}
 
 await client.close();
-if (!buildResult.ok) process.exit(1);
+if (!buildResult.ok || flashOk === false) process.exit(1);
 console.log("\nMCP LOOP OK");

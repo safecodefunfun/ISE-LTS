@@ -158,8 +158,10 @@ bool ProjectManager::addSourceFile(const QString &path, QString *error)
         if (error) *error = QObject::tr("没有打开的工程");
         return false;
     }
-    if (!path.endsWith(".v", Qt::CaseInsensitive)) {
-        if (error) *error = QObject::tr("首期仅支持 Verilog（.v）文件");
+    if (!path.endsWith(".v", Qt::CaseInsensitive)
+        && !path.endsWith(".vhd", Qt::CaseInsensitive)
+        && !path.endsWith(".vhdl", Qt::CaseInsensitive)) {
+        if (error) *error = QObject::tr("仅支持 Verilog（.v）或 VHDL（.vhd/.vhdl）文件");
         return false;
     }
     const QString imported = importFile(path);

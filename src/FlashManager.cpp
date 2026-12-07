@@ -1,9 +1,11 @@
 #include "FlashManager.h"
+#include "McsGenerator.h"
 #include "ProcessRunner.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSaveFile>
 
 FlashManager::FlashManager(QObject *parent) : QObject(parent) {}
 
@@ -31,6 +33,49 @@ void FlashManager::flash(const QString &bitFile, const QString &workDir, const T
         return;
     }
     run(command, workDir, tr("烧录"));
+}
+
+void FlashManager::flashPlatform(const QString &bitFile, const QString &workDir, const ToolchainConfig &config)
+{
+    if (m_busy)
+        return;
+    if (!QFileInfo::exists(bitFile)) {
+        emit logLine(tr("[错误] 比特流不存在：%1，请先执行构建").arg(bitFile));
+        emit flashFinished(false, tr("Flash 烧录失败：比特流不存在"));
+        return;
+    }
+    QString err;
+    const QString mcs = McsGenerator::fromBitFile(bitFile, &err);
+    if (mcs.isEmpty()) {
+        emit logLine(tr("[错误] MCS 生成失败：%1").arg(err));
+        emit flashFinished(false, tr("Flash 烧录失败：%1").arg(err));
+        return;
+    }
+    const QString mcsPath = QFileInfo(bitFile).absolutePath() + QStringLiteral("/")
+                          + QFileInfo(bitFile).completeBaseName() + QStringLiteral(".mcs");
+    QSaveFile out(mcsPath);
+    if (!out.open(QIODevice::WriteOnly) || out.write(mcs.toUtf8()) < 0 || !out.commit()) {
+        emit logLine(tr("[错误] 无法写入 MCS 文件：%1").arg(mcsPath));
+        emit flashFinished(false, tr("Flash 烧录失败：MCS 写入失败"));
+        return;
+    }
+    emit logLine(tr("[Flash] 已生成 %1（%2 字节）").arg(mcsPath).arg(mcs.size()));
+
+    QString command = config.flashPlatformTemplate;
+    command.replace("{loader}", QDir::toNativeSeparators(config.loaderPath));
+    command.replace("{mcs}", QDir::toNativeSeparators(mcsPath));
+
+    if (config.dryRun) {
+        emit logLine(tr("[演示模式] $ %1").arg(command));
+        emit flashFinished(true, tr("演示模式：Flash 烧录命令校验完成"));
+        return;
+    }
+    if (config.loaderPath.isEmpty() || !QFileInfo::exists(config.loaderPath)) {
+        emit logLine(tr("[错误] 烧录器（djtgcfg）未配置。"));
+        emit flashFinished(false, tr("Flash 烧录失败：烧录器未配置"));
+        return;
+    }
+    run(command, workDir, tr("Flash 烧录"));
 }
 
 void FlashManager::detectBoard(const ToolchainConfig &config)

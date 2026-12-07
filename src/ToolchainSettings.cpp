@@ -20,6 +20,7 @@ ToolchainConfig ToolchainConfig::defaults()
     ToolchainConfig c;
     c.buildTemplate = "\"{silinx}\" build {sources} --part {device} --top {top} --ucf \"{ucf}\" --out-dir \"{builddir}\" -o \"{bit}\"";
     c.flashTemplate = "\"{loader}\" prog -d Basys2 -i 0 -f \"{bit}\"";
+    c.flashPlatformTemplate = "\"{loader}\" prog -d Basys2 -i 1 -f \"{mcs}\"";
     c.detectTemplate = "\"{loader}\" enum";
     return c;
 }
@@ -32,7 +33,10 @@ ToolchainConfig ToolchainConfig::load()
     c.loaderPath = s.value("tools/loader").toString();
     c.buildTemplate = s.value("templates/build", c.buildTemplate).toString();
     c.flashTemplate = s.value("templates/flash", c.flashTemplate).toString();
+    c.flashPlatformTemplate = s.value("templates/flashPlatform", c.flashPlatformTemplate).toString();
     c.detectTemplate = s.value("templates/detect", c.detectTemplate).toString();
+    c.simulatorPath = s.value("tools/simulator").toString();
+    c.ghdlPath = s.value("tools/ghdl").toString();
     c.dryRun = s.value("tools/dryRun", false).toBool();
     return c;
 }
@@ -44,7 +48,10 @@ void ToolchainConfig::save() const
     s.setValue("tools/loader", loaderPath);
     s.setValue("templates/build", buildTemplate);
     s.setValue("templates/flash", flashTemplate);
+    s.setValue("templates/flashPlatform", flashPlatformTemplate);
     s.setValue("templates/detect", detectTemplate);
+    s.setValue("tools/simulator", simulatorPath);
+    s.setValue("tools/ghdl", ghdlPath);
     s.setValue("tools/dryRun", dryRun);
 }
 
@@ -73,14 +80,18 @@ ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
     };
     m_silinx = addPathRow("silinx-fpga CLI", config.silinxPath);
     m_loader = addPathRow("烧录器（djtgcfg）", config.loaderPath);
+    m_simulator = addPathRow("仿真器（iverilog，可选）", config.simulatorPath);
+    m_ghdl = addPathRow("VHDL 仿真器（GHDL，可选）", config.ghdlPath);
 
-    auto *tplGroup = new QGroupBox(tr("命令模板（占位符：{sources} {top} {device} {ucf} {builddir} {bit}）"));
+    auto *tplGroup = new QGroupBox(tr("命令模板（占位符：{sources} {top} {device} {ucf} {builddir} {bit} {mcs}）"));
     auto *tplForm = new QFormLayout(tplGroup);
     m_build = new QLineEdit(config.buildTemplate);
     m_flash = new QLineEdit(config.flashTemplate);
+    m_flashPlatform = new QLineEdit(config.flashPlatformTemplate);
     m_detect = new QLineEdit(config.detectTemplate);
     tplForm->addRow(tr("构建"), m_build);
-    tplForm->addRow(tr("烧录"), m_flash);
+    tplForm->addRow(tr("烧录 FPGA"), m_flash);
+    tplForm->addRow(tr("烧录 Flash（断电保持）"), m_flashPlatform);
     tplForm->addRow(tr("检测板卡"), m_detect);
 
     m_dryRun = new QCheckBox(tr("演示模式：不实际调用工具，仅校验输入并打印将执行的命令"));
@@ -108,7 +119,10 @@ ToolchainConfig ToolchainDialog::config() const
     c.loaderPath = m_loader->text().trimmed();
     c.buildTemplate = m_build->text();
     c.flashTemplate = m_flash->text();
+    c.flashPlatformTemplate = m_flashPlatform->text();
     c.detectTemplate = m_detect->text();
+    c.simulatorPath = m_simulator->text().trimmed();
+    c.ghdlPath = m_ghdl->text().trimmed();
     c.dryRun = m_dryRun->isChecked();
     return c;
 }
@@ -127,6 +141,15 @@ void ToolchainDialog::autoDetect()
 {
     if (m_silinx->text().isEmpty())
         m_silinx->setText(QStandardPaths::findExecutable("silinx-fpga"));
+    if (m_simulator->text().isEmpty())
+        m_simulator->setText(QStandardPaths::findExecutable("iverilog"));
+    if (m_ghdl->text().isEmpty()) {
+        QString ghdl = QStandardPaths::findExecutable("ghdl");
+        const QString bundled = QDir::homePath() + "/tools/ghdl/bin/ghdl.exe";
+        if (ghdl.isEmpty() && QFileInfo::exists(bundled))
+            ghdl = bundled;
+        m_ghdl->setText(ghdl);
+    }
     if (m_loader->text().isEmpty()) {
         QString loader = QStandardPaths::findExecutable("djtgcfg");
         if (loader.isEmpty()) {
@@ -145,5 +168,6 @@ void ToolchainDialog::restoreDefaults()
     const auto d = ToolchainConfig::defaults();
     m_build->setText(d.buildTemplate);
     m_flash->setText(d.flashTemplate);
+    m_flashPlatform->setText(d.flashPlatformTemplate);
     m_detect->setText(d.detectTemplate);
 }

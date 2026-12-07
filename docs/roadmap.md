@@ -43,6 +43,29 @@
 - [x] GitHub Releases 发布 v0.4.0（Windows 便携版）；Linux 打包脚本 `scripts/package-linux.sh`（ldd 收集运行库 + xcb 插件 + 启动器）
 - [x] VHDL 支持评估：silinx-fpga 的 WASM 工具链仅含 Yosys read_verilog 前端，VHDL 需 GHDL/Yosys 插件（原生编译），与纯 npm 免安装路线冲突；结论：本期不做，列入后续版本评估（需引入原生 Yosys+GHDL 或独立 VHDL 综合前端）
 
+## M5 — 功能层补全（v0.5.0）
+
+- [x] 平台 Flash 持久化烧录：`McsGenerator` 解析 .bit 载荷生成 Intel-MCS（含扩展线性地址记录），`djtgcfg prog -d Basys2 -i 1 -f <mcs>` 烧写 XCF02S；GUI F8 入口 + MCP `flash_bitstream index=1` 自动转换；实板烧录成功（Erase/Programming succeeded），断电后按 PROG 键从 Flash 加载
+- [x] Verilog 仿真：集成 Icarus Verilog（MSYS2 mingw64 包，修正 conf 内 `/mingw64` 硬编码路径；驱动前缀查询依赖 cwd=bin，SimManager 以 bin 目录为工作目录规避）；按顶层端口自动生成 testbench；`VcdParser` + `WaveformWidget`（QPainter 自绘数字波形/总线，滚轮缩放、拖动平移）；修复 VCD 时间标度解析（支持 fs/ps/ns/us/ms/s，GHDL 用 1 fs）与同 id 多信号共享变化
+- [x] VHDL 仿真：集成 GHDL 6.1.0 mcode 便携版，分析→elaborate→运行→VCD；工程允许 .vhd/.vhdl 源文件；VHDL 综合仍不在本期（WASM 仅 Verilog 前端）
+- [x] 编辑器增强：QCompleter 关键字+信号补全；9 种代码模板菜单；构建前 begin/end·module·case·括号配平结构检查
+- [x] UI 功能：最近工程列表（8 条，QSettings 持久化）、多 UCF 自动合并（build/merged.ucf）、深色主题（Fusion + QPalette，持久化）
+- [x] MCP `simulate_project`：Verilog 自动 testbench / VHDL 走 GHDL，返回 VCD 路径；`loadProject` 约束检查下放至 build_project（仿真无需 UCF）
+
+## 测试记录（v0.5.0）
+
+M5 冒烟套件 `mcp/test-m5.mjs`（5/5 通过）：
+
+| 用例 | 场景 | 结果 |
+| --- | --- | --- |
+| M5-1 | simulate_project 工具注册 | 已注册 |
+| M5-2 | Verilog 仿真（blinky） | 生成 sim.vcd |
+| M5-3 | VHDL 仿真（vhdl_counter） | 生成 sim.vcd（language=vhdl） |
+| M5-4 | 平台 Flash 烧录（index=1） | Programming succeeded，target=platform-flash |
+| M5-5 | MCS 文件生成 | top.mcs 存在 |
+
+回归：`test-suite.mjs --no-flash` 9/9 通过（实板 2 例由 M5 冒烟与 M4 记录覆盖）；GUI 仿真波形经截图验证（Verilog 时钟边沿、VHDL 总线波形、时间轴标度正确）。
+
 ## 测试记录（v0.4.0，11 例 MCP 套件 + GUI 验证）
 
 `mcp/test-suite.mjs` 可复跑（`node test-suite.mjs [--no-flash]`），11/11 通过：

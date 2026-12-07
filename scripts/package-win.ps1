@@ -2,7 +2,7 @@
 # 用法: powershell -File scripts/package-win.ps1 [-QtDir <Qt mingw_64 目录>]
 param(
     [string]$QtDir = "$env:USERPROFILE\Qt\6.8.3\mingw_64",
-    [string]$Version = "0.4.0"
+    [string]$Version = "0.5.0"
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent
@@ -25,6 +25,11 @@ New-Item -ItemType Directory -Force $ex | Out-Null
 Copy-Item (Join-Path $repo "examples\blinky\top.v") $ex
 Copy-Item (Join-Path $repo "examples\blinky\basys2.ucf") $ex
 Copy-Item (Join-Path $repo "examples\blinky\blinky.ilsproj") $ex
+$vh = Join-Path $dist "examples\vhdl_counter"
+New-Item -ItemType Directory -Force $vh | Out-Null
+Copy-Item (Join-Path $repo "examples\vhdl_counter\counter.vhd") $vh
+Copy-Item (Join-Path $repo "examples\vhdl_counter\tb.vhd") $vh
+Copy-Item (Join-Path $repo "examples\vhdl_counter\vhdl_counter.ilsproj") $vh
 
 $zip = Join-Path $repo "dist\ISE-LTS-$Version-win64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }

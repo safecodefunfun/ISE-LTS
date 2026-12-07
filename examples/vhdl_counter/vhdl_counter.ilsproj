@@ -1,0 +1,7 @@
+{
+    "name": "vhdl_counter",
+    "device": "xc3s100e-cp132-4",
+    "topModule": "tb",
+    "sources": ["counter.vhd", "tb.vhd"],
+    "constraints": []
+}

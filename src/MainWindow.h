@@ -6,6 +6,7 @@
 #include "ToolchainSettings.h"
 #include "BuildPipeline.h"
 #include "FlashManager.h"
+#include "SimManager.h"
 
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -15,8 +16,11 @@ class QLabel;
 class QProgressBar;
 class QAction;
 class QDockWidget;
+class QSpinBox;
+class QMenu;
 class CodeEditor;
 class ReportWidget;
+class WaveformWidget;
 
 class MainWindow : public QMainWindow
 {
@@ -27,6 +31,7 @@ public:
 
 public slots:
     void startBuild();
+    void startSimulation();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -44,7 +49,11 @@ private slots:
     void openTreeItem(QTreeWidgetItem *item, int column);
     void stopBuild();
     void flashBoard();
+    void flashPlatform();
     void detectBoard();
+    void runSimulation();
+    void onSimFinished(bool ok, const QString &summary);
+    void onWaveformReady(const VcdData &data);
     void editToolchain();
     void refreshProjectTree();
     void appendBuildLog(const QString &line);
@@ -53,10 +62,14 @@ private slots:
     void onFlashFinished(bool ok, const QString &summary);
     void jumpFromLog();
     void updateWindowTitle();
+    void toggleDarkTheme(bool on);
 
 private:
     void setupUi();
     void setupMenus();
+    void applyTheme(bool dark);
+    void rebuildRecentMenu();
+    void recordRecentProject(const QString &path);
     CodeEditor *openFileInEditor(const QString &path);
     bool saveFile(CodeEditor *editor);
     bool confirmDiscardUnsaved();
@@ -67,6 +80,7 @@ private:
     ToolchainConfig m_toolchain;
     BuildPipeline m_pipeline;
     FlashManager m_flash;
+    SimManager m_sim;
 
     QTreeWidget *m_tree = nullptr;
     QDockWidget *m_projectDock = nullptr;
@@ -76,6 +90,9 @@ private:
     QPlainTextEdit *m_buildLog = nullptr;
     QPlainTextEdit *m_flashLog = nullptr;
     ReportWidget *m_report = nullptr;
+    WaveformWidget *m_waveform = nullptr;
+    QPlainTextEdit *m_simLog = nullptr;
+    QSpinBox *m_simTimeSpin = nullptr;
     QLabel *m_statusLabel = nullptr;
     QLabel *m_deviceLabel = nullptr;
     QProgressBar *m_progress = nullptr;
@@ -84,6 +101,10 @@ private:
     QAction *m_buildAction = nullptr;
     QAction *m_stopAction = nullptr;
     QAction *m_flashAction = nullptr;
+    QAction *m_flashPlatformAction = nullptr;
+    QAction *m_simAction = nullptr;
     QAction *m_saveAction = nullptr;
     QAction *m_saveAllAction = nullptr;
+    QMenu *m_recentMenu = nullptr;
+    bool m_dark = false;
 };

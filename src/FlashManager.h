@@ -13,6 +13,7 @@ public:
     bool isBusy() const { return m_busy; }
 
     void flash(const QString &bitFile, const QString &workDir, const ToolchainConfig &config);
+    void flashPlatform(const QString &bitFile, const QString &workDir, const ToolchainConfig &config);
     void detectBoard(const ToolchainConfig &config);
     void stop();
 

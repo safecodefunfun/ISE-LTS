@@ -4,6 +4,10 @@ BASYS2（Xilinx Spartan-3E：XC3S100E / XC3S250E-CP132）的 **Win11 / Linux 原
 
 ## 界面预览
 
+M5 仿真波形：自动生成 testbench，Icarus Verilog / GHDL 仿真后渲染 VCD 波形（滚轮缩放、拖动平移）：
+
+![ISE(LTS) M5：Verilog 仿真波形](docs/screenshot-m5-sim.png)
+
 M4 报告可视化：构建成功后自动生成时序指标卡、器件资源占用条形图与关键路径延迟分布：
 
 ![ISE(LTS) M4：报告总览](docs/screenshot-m4-report.png)
@@ -33,11 +37,17 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | M2 | 工具链实测联调：silinx-fpga 一体化流程打通，示例工程生成真实比特流；**实板烧录验证通过**（Basys2-100 / XC3S100E，72,738 字节，Programming succeeded） | ✅ v0.2.0 |
 | M3 | MCP 服务与 AI Skill：供 AI Agent 调用构建 / 烧录 / 查询状态；MCP 闭环含实板烧录 | ✅ v0.3.0 |
 | M4 | 时序/资源可视化、关键路径分析、初学者错误解释、windeployqt 便携版打包与 GitHub Releases 发布 | ✅ v0.4.0 |
+| M5 | 功能补全：平台 Flash 持久化烧录、Verilog/VHDL 仿真 + VCD 波形查看、编辑器补全/模板/结构检查、最近工程/多 UCF/深色主题 | ✅ v0.5.0 |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
 
-## 功能特性（M4）
+## 功能特性（M5）
 
+- **仿真（Verilog）**：集成 Icarus Verilog，按顶层端口自动生成 testbench（时钟激励 + `$dumpvars`），编译运行后在「仿真波形」页渲染 VCD 数字波形，支持滚轮缩放与拖动平移；仿真时长可调。
+- **仿真（VHDL）**：集成 GHDL（mcode 便携版），分析 → elaborate → 运行 → VCD 全流程；VHDL 工程需提供 testbench 实体并设为顶层。综合仍限 Verilog（WASM 工具链仅 Verilog 前端）。
+- **平台 Flash 持久化烧录**（F8）：bit→MCS 自动转换，`djtgcfg prog -d Basys2 -i 1` 烧写板载 XCF02S 平台 Flash，断电后按 PROG 键或重新上电即从 Flash 自动加载程序。
+- **编辑器增强**：Verilog 关键字 + 当前文件信号自动补全（Ctrl+Space 或输入触发）；「代码模板」菜单插入 module/always/counter/状态机/testbench 等 9 种片段；构建前自动做 begin/end、module/endmodule、case/endcase、括号配平结构检查并提示。
+- **UI 功能**：最近工程列表（最多 8 条）、多 UCF 约束文件自动合并、深色主题切换（视图菜单，持久化）。
 - **报告可视化**：构建成功后报告页自动生成三视图——总览（最大频率 / 最小时钟周期 / 建立与保持裕量指标卡 + 器件资源占用条形图 + 综合单元统计）、关键路径（按裕量升序选择路径，延迟分布色条图 + 逐段延迟明细表，数据来自 `paths.json`）、原始报告文本。
 - **错误解释**：构建 / 烧录失败时，日志末尾自动附加面向初学者的中文解释块，覆盖语法错误、模块缺失、位宽不匹配、引脚约束缺失、时序不满足、器件不符、工具链未就绪、板卡未连接等常见场景，并给出修复建议。
 - **视图菜单**：工程 / 输出面板可随时开关。
@@ -80,7 +90,11 @@ cmake --build build
 | 工具 | 用途 | 获取方式 |
 | --- | --- | --- |
 | silinx-fpga | 综合（Yosys/WASM）+ 布局布线（nextpnr）+ 时序 + 比特流，一体化 | `npm install -g silinx-fpga`（Apache-2.0，需 Node.js） |
-| Digilent Adept（djtgcfg） | 烧录 / 板卡检测 | [Adept 下载页](https://digilent.com/reference/software/adept/start)：安装 Runtime + Utilities（Windows 默认位于 `C:\Program Files (x86)\Digilent\AdeptUtilities\djtgcfg.exe`） |
+| Digilent Adept（djtgcfg） | 烧录 / 板卡检测 / 平台 Flash 烧录 | [Adept 下载页](https://digilent.com/reference/software/adept/start)：安装 Runtime + Utilities（Windows 默认位于 `C:\Program Files (x86)\Digilent\AdeptUtilities\djtgcfg.exe`） |
+| Icarus Verilog（iverilog，可选） | Verilog 仿真 | [bleyer.org/icarus](https://bleyer.org/icarus/) 或 MSYS2 `mingw-w64-x86_64-iverilog`；需 `iverilog.exe` 与 `vvp.exe` |
+| GHDL（可选） | VHDL 仿真 | [ghdl/ghdl releases](https://github.com/ghdl/ghdl/releases) 的 `ghdl-mcode-*-ucrt64.zip` 便携版 |
+
+> 仿真器为可选组件：未配置时仅影响仿真功能，构建/烧录不受影响。iverilog 与 GHDL 路径在「工具链设置」中指定，也可经 `ISELTS_SIMULATOR` / `ISELTS_GHDL` 环境变量提供给 MCP。
 
 > 烧录器也可换用 openFPGALoader（适用于 FTDI 下载线的板卡）；BASYS2 板载 USB 非 FTDI，实测不适用。
 
@@ -103,13 +117,14 @@ cmake --build build
 }
 ```
 
-工具：`build_project` / `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 → 检测 Basys2-100 → 实板烧录成功）。
+工具：`build_project` / `get_build_status` / `get_report` / `detect_board` / `flash_bitstream`（`index=1` 烧平台 Flash，自动 bit→MCS）/ `simulate_project`（Verilog 自动 testbench / VHDL 走 GHDL，生成 VCD）。配套 Skill 见 `skills/ise-lts/SKILL.md`，闭环测试：`cd mcp && npm install && npm test`（已验证：MCP 构建 → 检测 Basys2-100 → 实板烧录成功）。
 
 ## 实板验证记录
 
 - 板卡：Digilent Basys2-100（XC3S100E-CP132），JTAG 链：器件 0 = XC3S100E（FPGA），器件 1 = XCF02S（平台 Flash）
 - 示例工程 blinky 按 `xc3s100e-cp132-4` 构建：72,738 字节，时序全满足（clk 最小周期 4.489 ns / 222.8 MHz）
 - GUI 与 MCP 两条路径均烧录成功（`Programming succeeded`）；设计行为：按住 BTN0（G12）时 LD0（M5）以约 3 Hz 闪烁（50 MHz 时钟 24 位分频），松开熄灭
+- **平台 Flash 持久化**：bit→MCS 转换后经 `djtgcfg prog -i 1` 烧写 XCF02S 成功（`Erase succeeded` / `Programming succeeded`），断电后按 PROG 键可从 Flash 重新加载
 
 ## 下载与打包
 
@@ -120,12 +135,13 @@ cmake --build build
 ## 测试
 
 - **MCP 多场景套件**：`cd mcp && node test-suite.mjs`（`--no-flash` 跳过实板），11 例覆盖正常设计 / 组合逻辑 / 时序违例 / 语法错误 / 缺失模块 / 缺引脚约束 / 不支持器件 / 板卡检测 / 实板烧录 / 器件不符拦截，当前 11/11 通过。
+- **M5 冒烟套件**：`node test-m5.mjs`，5 例覆盖 Verilog 仿真 / VHDL 仿真 / 平台 Flash 烧录 / MCS 生成 / 工具注册，当前 5/5 通过。
 - **MCP 闭环**：`npm test`（构建 → 状态 → 报告 → 检测 → 烧录）。
 - 测试记录与截图见 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 范围边界
 
-本期支持 Verilog + BASYS2；不做仿真、HLS、VHDL、其他器件与云端协作（见需求文档业务范围）。
+本期支持 Verilog 综合 + BASYS2，Verilog/VHDL 仿真；VHDL 综合（需原生 GHDL 插件，与免安装 WASM 路线冲突）、HLS、其他器件与云端协作不在本期范围（见需求文档业务范围与 roadmap）。
 
 ## 团队分工
 

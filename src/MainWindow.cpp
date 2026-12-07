@@ -3,6 +3,7 @@
 #include "ErrorExplainer.h"
 #include "Highlighter.h"
 #include "ReportWidget.h"
+#include "WaveformWidget.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -23,10 +24,14 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSettings>
+#include <QSpinBox>
 #include <QStatusBar>
+#include <QStyleFactory>
 #include <QTabWidget>
 #include <QTextBlock>
 #include <QToolBar>
@@ -36,8 +41,10 @@
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     m_toolchain = ToolchainConfig::load();
+    m_dark = QSettings().value("ui/dark", false).toBool();
     setupUi();
     setupMenus();
+    applyTheme(m_dark);
 
     connect(&m_projectManager, &ProjectManager::projectChanged, this, &MainWindow::refreshProjectTree);
     connect(&m_pipeline, &BuildPipeline::logLine, this, &MainWindow::appendBuildLog);
@@ -48,6 +55,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         m_bottomTabs->setCurrentWidget(m_flashLog);
     });
     connect(&m_flash, &FlashManager::flashFinished, this, &MainWindow::onFlashFinished);
+    connect(&m_sim, &SimManager::logLine, this, [this](const QString &line) {
+        m_simLog->appendPlainText(line);
+    });
+    connect(&m_sim, &SimManager::simFinished, this, &MainWindow::onSimFinished);
+    connect(&m_sim, &SimManager::waveformReady, this, &MainWindow::onWaveformReady);
 
     refreshProjectTree();
     statusBar()->showMessage(tr("就绪 — 新建或打开一个工程开始使用"));
@@ -111,6 +123,38 @@ void MainWindow::setupUi()
     m_bottomTabs->addTab(m_buildLog, tr("构建日志"));
     m_bottomTabs->addTab(m_flashLog, tr("烧录日志"));
     m_bottomTabs->addTab(m_report, tr("资源 / 时序报告"));
+
+    auto *simPanel = new QWidget;
+    auto *simLayout = new QVBoxLayout(simPanel);
+    simLayout->setContentsMargins(6, 6, 6, 6);
+    auto *simCtrl = new QHBoxLayout;
+    simCtrl->addWidget(new QLabel(tr("仿真时长 (ns)：")));
+    m_simTimeSpin = new QSpinBox;
+    m_simTimeSpin->setRange(1000, 1000000000);
+    m_simTimeSpin->setSingleStep(100000);
+    m_simTimeSpin->setValue(2000000);
+    m_simTimeSpin->setGroupSeparatorShown(true);
+    simCtrl->addWidget(m_simTimeSpin);
+    auto *simRunBtn = new QPushButton(tr("运行仿真"));
+    connect(simRunBtn, &QPushButton::clicked, this, &MainWindow::runSimulation);
+    simCtrl->addWidget(simRunBtn);
+    auto *simStopBtn = new QPushButton(tr("停止"));
+    connect(simStopBtn, &QPushButton::clicked, &m_sim, &SimManager::stop);
+    simCtrl->addWidget(simStopBtn);
+    simCtrl->addStretch();
+    simLayout->addLayout(simCtrl);
+    m_waveform = new WaveformWidget;
+    simLayout->addWidget(m_waveform, 1);
+    m_simLog = new QPlainTextEdit;
+    m_simLog->setReadOnly(true);
+    m_simLog->setMaximumHeight(90);
+    QFont simFont("Consolas");
+    simFont.setStyleHint(QFont::Monospace);
+    simFont.setPointSize(9);
+    m_simLog->setFont(simFont);
+    simLayout->addWidget(m_simLog);
+    m_bottomTabs->addTab(simPanel, tr("仿真波形"));
+
     outputDock->setWidget(m_bottomTabs);
     addDockWidget(Qt::BottomDockWidgetArea, outputDock);
     resizeDocks({outputDock}, {220}, Qt::Vertical);
@@ -134,6 +178,8 @@ void MainWindow::setupMenus()
     auto *newAct = fileMenu->addAction(tr("新建工程(&N)…"), QKeySequence::New, this, &MainWindow::newProject);
     Q_UNUSED(newAct);
     fileMenu->addAction(tr("打开工程(&O)…"), QKeySequence::Open, this, &MainWindow::openProject);
+    m_recentMenu = fileMenu->addMenu(tr("最近工程(&R)"));
+    rebuildRecentMenu();
     fileMenu->addSeparator();
     m_saveAction = fileMenu->addAction(tr("保存文件(&S)"), QKeySequence::Save, this, &MainWindow::saveCurrentFile);
     m_saveAllAction = fileMenu->addAction(tr("全部保存"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &MainWindow::saveAllFiles);
@@ -153,19 +199,38 @@ void MainWindow::setupMenus()
     auto *viewMenu = menuBar()->addMenu(tr("视图(&V)"));
     viewMenu->addAction(m_projectDock->toggleViewAction());
     viewMenu->addAction(m_outputDock->toggleViewAction());
+    viewMenu->addSeparator();
+    auto *darkAct = viewMenu->addAction(tr("深色主题"));
+    darkAct->setCheckable(true);
+    darkAct->setChecked(m_dark);
+    connect(darkAct, &QAction::toggled, this, &MainWindow::toggleDarkTheme);
+
+    auto *snippetMenu = menuBar()->addMenu(tr("代码模板(&I)"));
+    for (const auto &key : CodeEditor::snippetKeys()) {
+        snippetMenu->addAction(key, this, [this, key] {
+            auto *editor = qobject_cast<CodeEditor *>(m_editorTabs->currentWidget());
+            if (editor)
+                editor->insertSnippet(key);
+            else
+                statusBar()->showMessage(tr("请先打开一个源文件再插入模板"), 4000);
+        });
+    }
 
     auto *toolsMenu = menuBar()->addMenu(tr("工具(&T)"));
     m_flashAction = toolsMenu->addAction(tr("烧录比特流"), QKeySequence(Qt::Key_F7), this, &MainWindow::flashBoard);
+    m_flashPlatformAction = toolsMenu->addAction(tr("烧录到 Flash（断电保持）"), QKeySequence(Qt::Key_F8), this, &MainWindow::flashPlatform);
     toolsMenu->addAction(tr("检测板卡"), this, &MainWindow::detectBoard);
+    toolsMenu->addSeparator();
+    m_simAction = toolsMenu->addAction(tr("运行仿真"), QKeySequence(Qt::Key_F6), this, &MainWindow::runSimulation);
     toolsMenu->addSeparator();
     toolsMenu->addAction(tr("工具链设置…"), this, &MainWindow::editToolchain);
 
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     helpMenu->addAction(tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.4.0（M4）</b><br>"
+            tr("<b>ISE(LTS) v0.5.0（M5）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
-               "构建流程：silinx-fpga 一体化完成 Yosys(WASM) 综合 → nextpnr 布局布线 → 时序分析 → 比特流生成，Digilent Adept（djtgcfg）烧录。<br>"
+               "构建：silinx-fpga 一体化综合/布线/时序/比特流；烧录：Digilent Adept（含平台 Flash 持久化）；仿真：Icarus Verilog + VCD 波形。<br>"
                "工具链均为开源组件，路径与命令模板可在“工具链设置”中配置。"));
     });
 
@@ -177,6 +242,7 @@ void MainWindow::setupMenus()
     toolbar->addAction(m_buildAction);
     toolbar->addAction(m_stopAction);
     toolbar->addAction(m_flashAction);
+    toolbar->addAction(m_flashPlatformAction);
 }
 
 void MainWindow::newProject()
@@ -232,6 +298,7 @@ bool MainWindow::openProjectFile(const QString &path)
         return false;
     }
     statusBar()->showMessage(tr("工程已打开：%1").arg(m_projectManager.project().name));
+    recordRecentProject(path);
     if (!m_projectManager.project().sources.isEmpty())
         openFileInEditor(m_projectManager.project().sources.first());
     return true;
@@ -262,6 +329,13 @@ CodeEditor *MainWindow::openFileInEditor(const QString &path)
         return nullptr;
     }
     auto *editor = new CodeEditor;
+    if (m_dark) {
+        QPalette pal = editor->palette();
+        pal.setColor(QPalette::Base, QColor(24, 25, 28));
+        pal.setColor(QPalette::Text, QColor(214, 214, 214));
+        editor->setPalette(pal);
+    }
+    editor->setDark(m_dark);
     editor->setPlainText(QString::fromUtf8(f.readAll()));
     editor->document()->setModified(false);
     editor->setProperty("filePath", canonical);
@@ -438,6 +512,14 @@ void MainWindow::startBuild()
     saveAllFiles();
     m_buildLog->clear();
     m_report->clear();
+    for (const auto &s : m_projectManager.project().sources) {
+        QFile f(s);
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QStringList warns = CodeEditor::structuralCheck(QString::fromUtf8(f.readAll()));
+            for (const auto &w : warns)
+                m_buildLog->appendPlainText(tr("[结构检查] %1：%2").arg(QFileInfo(s).fileName(), w));
+        }
+    }
     m_bottomTabs->setCurrentWidget(m_buildLog);
     m_progress->setVisible(true);
     m_progress->setValue(0);
@@ -448,6 +530,84 @@ void MainWindow::startBuild()
 void MainWindow::stopBuild()
 {
     m_pipeline.stop();
+}
+
+void MainWindow::recordRecentProject(const QString &path)
+{
+    QSettings s;
+    QStringList recent = s.value("recentProjects").toStringList();
+    const QString canonical = QFileInfo(path).absoluteFilePath();
+    recent.removeAll(canonical);
+    recent.prepend(canonical);
+    while (recent.size() > 8)
+        recent.removeLast();
+    s.setValue("recentProjects", recent);
+    rebuildRecentMenu();
+}
+
+void MainWindow::rebuildRecentMenu()
+{
+    if (!m_recentMenu)
+        return;
+    m_recentMenu->clear();
+    QSettings s;
+    const QStringList recent = s.value("recentProjects").toStringList();
+    if (recent.isEmpty()) {
+        m_recentMenu->addAction(tr("（无）"))->setEnabled(false);
+        return;
+    }
+    for (const auto &p : recent) {
+        auto *act = m_recentMenu->addAction(QFileInfo(p).fileName() + "  —  " + QDir::toNativeSeparators(p));
+        connect(act, &QAction::triggered, this, [this, p] {
+            if (confirmDiscardUnsaved())
+                openProjectFile(p);
+        });
+    }
+    m_recentMenu->addSeparator();
+    m_recentMenu->addAction(tr("清空列表"), this, [] {
+        QSettings().setValue("recentProjects", QStringList());
+    });
+}
+
+void MainWindow::toggleDarkTheme(bool on)
+{
+    m_dark = on;
+    QSettings().setValue("ui/dark", on);
+    applyTheme(on);
+}
+
+void MainWindow::applyTheme(bool dark)
+{
+    if (dark) {
+        qApp->setStyle(QStyleFactory::create("Fusion"));
+        QPalette pal;
+        pal.setColor(QPalette::Window, QColor(30, 31, 34));
+        pal.setColor(QPalette::WindowText, QColor(214, 214, 214));
+        pal.setColor(QPalette::Base, QColor(24, 25, 28));
+        pal.setColor(QPalette::AlternateBase, QColor(38, 39, 42));
+        pal.setColor(QPalette::Text, QColor(214, 214, 214));
+        pal.setColor(QPalette::Button, QColor(45, 46, 50));
+        pal.setColor(QPalette::ButtonText, QColor(214, 214, 214));
+        pal.setColor(QPalette::Highlight, QColor(74, 144, 217));
+        pal.setColor(QPalette::HighlightedText, QColor(255, 255, 255));
+        pal.setColor(QPalette::ToolTipBase, QColor(45, 46, 50));
+        pal.setColor(QPalette::ToolTipText, QColor(214, 214, 214));
+        qApp->setPalette(pal);
+        qApp->setStyleSheet("QToolTip{color:#d6d6d6;background:#2d2e32;border:1px solid #555;}");
+    } else {
+        qApp->setStyle(QStyleFactory::create("WindowsVista"));
+        qApp->setPalette(QApplication::style()->standardPalette());
+        qApp->setStyleSheet(QString());
+    }
+    for (auto *editor : m_openEditors) {
+        QPalette pal = editor->palette();
+        pal.setColor(QPalette::Base, dark ? QColor(24, 25, 28) : QColor(255, 255, 255));
+        pal.setColor(QPalette::Text, dark ? QColor(214, 214, 214) : QColor(0, 0, 0));
+        editor->setPalette(pal);
+        editor->setDark(dark);
+    }
+    if (m_waveform)
+        m_waveform->setDark(dark);
 }
 
 void MainWindow::setBuildActionsEnabled(bool idle)
@@ -501,6 +661,53 @@ void MainWindow::flashBoard()
     const QString bit = QDir(p.buildDir()).filePath(p.topModule + ".bit");
     m_bottomTabs->setCurrentWidget(m_flashLog);
     m_flash.flash(bit, p.dir, m_toolchain);
+}
+
+void MainWindow::flashPlatform()
+{
+    if (m_flash.isBusy())
+        return;
+    if (!m_projectManager.hasProject()) {
+        QMessageBox::information(this, tr("Flash 烧录"), tr("请先新建或打开工程"));
+        return;
+    }
+    const auto &p = m_projectManager.project();
+    const QString bit = QDir(p.buildDir()).filePath(p.topModule + ".bit");
+    m_bottomTabs->setCurrentWidget(m_flashLog);
+    m_flashLog->appendPlainText(tr("[提示] Flash 烧录完成后，按板上 PROG 键或重新上电即可从 Flash 自动加载程序。"));
+    m_flash.flashPlatform(bit, p.dir, m_toolchain);
+}
+
+void MainWindow::startSimulation()
+{
+    runSimulation();
+}
+
+void MainWindow::runSimulation()
+{
+    if (m_sim.isBusy())
+        return;
+    if (!m_projectManager.hasProject()) {
+        QMessageBox::information(this, tr("仿真"), tr("请先新建或打开工程"));
+        return;
+    }
+    saveAllFiles();
+    m_bottomTabs->setCurrentIndex(m_bottomTabs->count() - 1);
+    m_simLog->clear();
+    m_sim.simulate(m_projectManager.project(), m_toolchain.simulatorPath, m_toolchain.ghdlPath,
+                   quint64(m_simTimeSpin->value()));
+}
+
+void MainWindow::onSimFinished(bool ok, const QString &summary)
+{
+    m_simLog->appendPlainText(QString("=== %1 ===").arg(summary));
+    m_statusLabel->setText(summary);
+    statusBar()->showMessage(summary, 8000);
+}
+
+void MainWindow::onWaveformReady(const VcdData &data)
+{
+    m_waveform->setData(data);
 }
 
 void MainWindow::detectBoard()

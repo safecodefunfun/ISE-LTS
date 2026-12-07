@@ -5,5 +5,10 @@ CMakeLists.txt.user
 *.o
 *.obj
 *.exe
+*.vcd
+*.mcs
+*.vvp
+tb_auto.v
+merged.ucf
 .vscode/
 .idea/

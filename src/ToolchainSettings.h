@@ -11,7 +11,10 @@ struct ToolchainConfig {
     QString loaderPath;
     QString buildTemplate;
     QString flashTemplate;
+    QString flashPlatformTemplate;
     QString detectTemplate;
+    QString simulatorPath;
+    QString ghdlPath;
     bool dryRun = false;
 
     static ToolchainConfig load();
@@ -36,6 +39,9 @@ private:
     QLineEdit *m_loader;
     QLineEdit *m_build;
     QLineEdit *m_flash;
+    QLineEdit *m_flashPlatform;
     QLineEdit *m_detect;
+    QLineEdit *m_simulator;
+    QLineEdit *m_ghdl;
     QCheckBox *m_dryRun;
 };

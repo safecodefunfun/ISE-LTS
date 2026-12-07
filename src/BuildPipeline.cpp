@@ -32,7 +32,24 @@ QString BuildPipeline::expandTemplate(const QString &tpl) const
     out.replace("{sources}", quotedSources.join(' '));
     out.replace("{top}", m_project.topModule);
     out.replace("{device}", m_project.device);
-    out.replace("{ucf}", QDir::toNativeSeparators(m_project.primaryUcf()));
+    QString ucfPath = m_project.primaryUcf();
+    if (m_project.constraints.size() > 1) {
+        const QString merged = build.filePath("merged.ucf");
+        QFile out(merged);
+        if (out.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            for (const auto &c : m_project.constraints) {
+                QFile f(c);
+                if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                    out.write(QString("# ==== %1 ====\n").arg(QFileInfo(c).fileName()).toUtf8());
+                    out.write(f.readAll());
+                    out.write("\n");
+                }
+            }
+            out.close();
+            ucfPath = merged;
+        }
+    }
+    out.replace("{ucf}", QDir::toNativeSeparators(ucfPath));
     out.replace("{bit}", QDir::toNativeSeparators(build.filePath(m_project.topModule + ".bit")));
     out.replace("{builddir}", QDir::toNativeSeparators(m_project.buildDir()));
     return out;

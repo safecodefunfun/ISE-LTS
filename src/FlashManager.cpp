@@ -1,5 +1,6 @@
 #include "FlashManager.h"
 #include "BoardLock.h"
+#include "BundledTools.h"
 #include "McsGenerator.h"
 #include "ProcessRunner.h"
 
@@ -34,6 +35,17 @@ QString loaderArg(const QString &command, const QString &flag, const QString &fa
     const QRegularExpression re(QString("(?:^|\\s)%1\\s+(\\S+)").arg(QRegularExpression::escape(flag)));
     const auto m = re.match(command);
     return m.hasMatch() ? m.captured(1) : fallback;
+}
+
+// 烧录器缺失时的引导：优先指向随包附带的 Adept 安装器
+QString loaderMissingHint()
+{
+    const QString adept = BundledTools::adeptDirIn(BundledTools::rootDir());
+    if (QFileInfo::exists(adept + QStringLiteral("/digilent-adept-runtime.exe")))
+        return QObject::tr("安装 Digilent Adept 后即可烧录：安装程序已随包附带，位于 %1"
+                           "（先安装 digilent-adept-runtime.exe，再安装 digilent-adept-utilities.exe，需管理员权限）。")
+                     .arg(QDir::toNativeSeparators(adept));
+    return QObject::tr("请安装 Digilent Adept Runtime + Utilities，然后在“工具 → 工具链设置”中配置烧录器路径。");
 }
 
 }
@@ -115,8 +127,8 @@ void FlashManager::flash(const QString &bitFile, const QString &workDir, const T
         return;
     }
     if (config.loaderPath.isEmpty() || !QFileInfo::exists(config.loaderPath)) {
-        emit logLine(tr("[错误] 烧录器（djtgcfg）未配置。请在“工具 → 工具链设置”中配置路径。"));
-        emit flashFinished(false, tr("烧录失败：烧录器未配置"));
+        emit logLine(tr("[错误] 烧录器（djtgcfg）未安装。%1").arg(loaderMissingHint()));
+        emit flashFinished(false, tr("烧录失败：烧录器未安装"));
         return;
     }
     QString err;
@@ -170,8 +182,8 @@ void FlashManager::flashPlatform(const QString &bitFile, const QString &workDir,
         return;
     }
     if (config.loaderPath.isEmpty() || !QFileInfo::exists(config.loaderPath)) {
-        emit logLine(tr("[错误] 烧录器（djtgcfg）未配置。"));
-        emit flashFinished(false, tr("Flash 烧录失败：烧录器未配置"));
+        emit logLine(tr("[错误] 烧录器（djtgcfg）未安装。%1").arg(loaderMissingHint()));
+        emit flashFinished(false, tr("Flash 烧录失败：烧录器未安装"));
         return;
     }
     if (!BoardLock::tryAcquire(&err)) {
@@ -200,8 +212,8 @@ void FlashManager::detectBoard(const ToolchainConfig &config)
         return;
     }
     if (config.loaderPath.isEmpty() || !QFileInfo::exists(config.loaderPath)) {
-        emit logLine(tr("[错误] 烧录器（djtgcfg）未配置，无法检测板卡。"));
-        emit flashFinished(false, tr("检测失败：烧录器未配置"));
+        emit logLine(tr("[错误] 烧录器（djtgcfg）未安装，无法检测板卡。%1").arg(loaderMissingHint()));
+        emit flashFinished(false, tr("检测失败：烧录器未安装"));
         return;
     }
     QString err;

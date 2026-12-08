@@ -2,6 +2,7 @@
 #include "CodeEditor.h"
 #include "ErrorExplainer.h"
 #include "Highlighter.h"
+#include "PinConstraintWidget.h"
 #include "ReportWidget.h"
 #include "WaveformWidget.h"
 
@@ -255,15 +256,18 @@ void MainWindow::setupMenus()
     toolsMenu->addSeparator();
     m_simAction = actKey(toolsMenu, tr("运行仿真"), QKeySequence(Qt::Key_F6), this, &MainWindow::runSimulation);
     toolsMenu->addSeparator();
+    act(toolsMenu, tr("引脚约束可视化(&P)…"), this, &MainWindow::showPinTool);
+    toolsMenu->addSeparator();
     act(toolsMenu, tr("工具链设置…"), this, &MainWindow::editToolchain);
 
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     act(helpMenu, tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.6.0（M6）</b><br>"
+            tr("<b>ISE(LTS) v0.7.0（M7）</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
                "构建：silinx-fpga 一体化综合/布线/时序/比特流；烧录：Digilent Adept（含平台 Flash 持久化）；仿真：Icarus Verilog + VCD 波形。<br>"
-               "工具链均为开源组件，路径与命令模板可在“工具链设置”中配置。"));
+               "发行包内置 Node.js + silinx-fpga / Icarus Verilog / GHDL（tools/ 目录，开箱即用）；烧录需安装 Digilent Adept（tools/adept 内附安装程序）。<br>"
+               "工具链路径与命令模板可在“工具链设置”中配置。"));
     });
 
     auto *toolbar = addToolBar(tr("主工具栏"));
@@ -408,6 +412,8 @@ bool MainWindow::saveFile(CodeEditor *editor)
     f.write(editor->toPlainText().toUtf8());
     editor->document()->setModified(false);
     statusBar()->showMessage(tr("已保存：%1").arg(path), 3000);
+    if (path.endsWith(".ucf", Qt::CaseInsensitive) && m_pinsDlg && m_pinsDlg->isVisible())
+        m_pins->refresh(m_projectManager.project());
     return true;
 }
 
@@ -510,6 +516,8 @@ void MainWindow::openTreeItem(QTreeWidgetItem *item, int)
 void MainWindow::refreshProjectTree()
 {
     m_tree->clear();
+    if (m_pinsDlg && m_pinsDlg->isVisible())
+        m_pins->refresh(m_projectManager.project());
     if (!m_projectManager.hasProject()) {
         m_deviceLabel->clear();
         updateWindowTitle();
@@ -643,6 +651,53 @@ void MainWindow::applyTheme(bool dark)
     }
     if (m_waveform)
         m_waveform->setDark(dark);
+    if (m_pins)
+        m_pins->setDark(dark);
+}
+
+void MainWindow::showPinTool()
+{
+    if (!m_pinsDlg) {
+        m_pinsDlg = new PinConstraintDialog(this);
+        m_pins = m_pinsDlg->widget;
+        m_pins->setDark(m_dark);
+        connect(m_pins, &PinConstraintWidget::jumpTo, this, [this](const QString &file, int line) {
+            if (auto *editor = openFileInEditor(file))
+                editor->gotoLine(line);
+        });
+        connect(m_pins, &PinConstraintWidget::constraintFileAdded, this, [this](const QString &path) {
+            QString error;
+            if (m_projectManager.addConstraintFile(path, &error))
+                m_projectManager.save(&error);
+            refreshProjectTree();
+        });
+        connect(m_pins, &PinConstraintWidget::ucfWritten, this, [this](const QString &path) {
+            reloadEditorIfUnmodified(path);
+            refreshProjectTree();
+            statusBar()->showMessage(tr("已生成 UCF：%1").arg(path), 5000);
+        });
+    }
+    m_pins->refresh(m_projectManager.project());
+    m_pinsDlg->show();
+    m_pinsDlg->raise();
+    m_pinsDlg->activateWindow();
+}
+
+void MainWindow::reloadEditorIfUnmodified(const QString &path)
+{
+    auto it = m_openEditors.find(path);
+    if (it == m_openEditors.end())
+        return;
+    CodeEditor *editor = it.value();
+    if (editor->document()->isModified()) {
+        statusBar()->showMessage(
+            tr("%1 在编辑器中有未保存修改，未自动重载，请手动处理").arg(QFileInfo(path).fileName()), 6000);
+        return;
+    }
+    QFile f(path);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text))
+        editor->setPlainText(QString::fromUtf8(f.readAll()));
+    editor->document()->setModified(false);
 }
 
 void MainWindow::setBuildActionsEnabled(bool idle)
@@ -672,6 +727,8 @@ void MainWindow::onBuildFinished(bool ok, const QString &summary)
     statusBar()->showMessage(summary, 10000);
     if (ok) {
         loadReport();
+        if (m_pins)
+            m_pins->refresh(m_projectManager.project());
     } else if (!summary.contains(tr("已停止"))) {
         const QString explanation = ErrorExplainer::explainBuild(m_buildLog->toPlainText(),
                                                                  m_projectManager.project().buildDir());

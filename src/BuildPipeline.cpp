@@ -119,7 +119,8 @@ void BuildPipeline::start(const ProjectData &project, const ToolchainConfig &con
 
     if (m_config.silinxPath.isEmpty() || !QFileInfo::exists(m_config.silinxPath)) {
         emit stageFinished(Synthesize, false);
-        fail(tr("silinx-fpga 未配置或路径不存在。请在“工具 → 工具链设置”中配置（npm install -g silinx-fpga），或启用演示模式。"));
+        fail(tr("silinx-fpga 未配置或路径不存在。发行包已内置工具链（tools/node 目录）；"
+                "若使用自行安装的工具链，请执行 npm install -g silinx-fpga 并在“工具 → 工具链设置”中配置，或启用演示模式。"));
         return;
     }
 

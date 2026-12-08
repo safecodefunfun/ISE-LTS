@@ -7,8 +7,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const SILINX = process.env.ISELTS_SILINX || "silinx-fpga";
+// 发行包捆绑工具目录：<mcp 目录>/../tools（仓库源码运行时不存在，自动回退 PATH）
+const bundledTools = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tools");
+const bundledSilinx = path.join(bundledTools, "node", "silinx-fpga.cmd");
+const SILINX = process.env.ISELTS_SILINX || (fs.existsSync(bundledSilinx) ? bundledSilinx : "silinx-fpga");
 const LOADER = process.env.ISELTS_LOADER || "djtgcfg";
 
 function bitToMcs(bitPath) {
@@ -369,6 +373,8 @@ server.registerTool("detect_board", {
 function findSimulator() {
   if (process.env.ISELTS_SIMULATOR && fs.existsSync(process.env.ISELTS_SIMULATOR))
     return process.env.ISELTS_SIMULATOR;
+  const pkg = path.join(bundledTools, "iverilog", "bin", "iverilog.exe");
+  if (fs.existsSync(pkg)) return pkg;
   const found = findExecutable("iverilog");
   if (found !== "iverilog" && fs.existsSync(found)) return found;
   if (process.env.USERPROFILE) {
@@ -380,6 +386,8 @@ function findSimulator() {
 
 function findGhdl() {
   if (process.env.ISELTS_GHDL && fs.existsSync(process.env.ISELTS_GHDL)) return process.env.ISELTS_GHDL;
+  const pkg = path.join(bundledTools, "ghdl", "bin", "ghdl.exe");
+  if (fs.existsSync(pkg)) return pkg;
   const found = findExecutable("ghdl");
   if (found !== "ghdl" && fs.existsSync(found)) return found;
   if (process.env.USERPROFILE) {

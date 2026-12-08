@@ -17,7 +17,7 @@ $root = Split-Path -Parent $PSScriptRoot
     -DCMAKE_C_COMPILER="$MingwDir\bin\gcc.exe" `
     -DCMAKE_CXX_COMPILER="$MingwDir\bin\g++.exe" `
     -DCMAKE_MAKE_PROGRAM="$ninja" `
-    -DCMAKE_BUILD_TYPE=$BuildType
+    -DCMAKE_BUILD_TYPE="$BuildType"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & $cmake --build "$root\build"

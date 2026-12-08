@@ -1,5 +1,6 @@
 #include "SimManager.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
@@ -12,7 +13,10 @@ SimManager::SimManager(QObject *parent) : QObject(parent) {}
 static QString findMingwBin()
 {
     const QString home = QDir::homePath();
+    const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
+        appDir + "/tools/iverilog/bin", // 发行包捆绑目录（打包时已放入 MinGW 运行库）
+        appDir,                         // 便携版 exe 旁（windeployqt --compiler-runtime）
         home + "/Qt/Tools/mingw1310_64/bin",
         home + "/Qt/Tools/mingw1120_64/bin",
     };

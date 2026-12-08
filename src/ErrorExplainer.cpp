@@ -171,9 +171,10 @@ QString explainFlash(const QString &log)
         {"(正被其他|占用)", "板卡被占用",
          "另一个 ISE-LTS 实例或 MCP 进程正在操作板卡。等待其烧录完成后重试；"
          "若确认无其他进程，可删除临时目录下的 iselts-board.lock 锁文件。"},
-        {"(enoent|spawn|not recognized|不是内部或外部命令|无法启动|未配置)", "烧录器未就绪",
-         "djtgcfg 未安装或路径未配置。安装 Digilent Adept Runtime + Utilities，"
-         "然后在“工具 → 工具链设置”中配置烧录器路径。"},
+        {"(enoent|spawn|not recognized|不是内部或外部命令|无法启动|未配置|未安装)", "烧录器未就绪",
+         "djtgcfg 未安装或路径未配置。发行包 tools/adept 目录内附 Digilent Adept 安装程序"
+         "（先装 digilent-adept-runtime.exe，再装 digilent-adept-utilities.exe，需管理员权限）；"
+         "安装后重试，或在“工具 → 工具链设置”中指定烧录器路径。"},
     };
     QStringList blocks = applyRules(log, rules);
     if (blocks.isEmpty()) {

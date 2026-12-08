@@ -1,6 +1,6 @@
 # ISE(LTS)
 
-BASYS2（Xilinx Spartan-3E：XC3S100E / XC3S250E-CP132）的 **Win11 / Linux 原生开发工具**，基于 Qt 6 构建桌面端，封装开源工具链完成「综合 → 布局布线 → 比特流生成 → 烧录」完整流程，替代已停止维护的 Xilinx ISE 14.7 与官方 15.52 GB 虚拟机方案。
+BASYS2（Xilinx Spartan-3E：XC3S100E / XC3S250E-CP132）的 **Win11 / Linux 原生开发工具**，基于 Qt 6 构建桌面端，封装开源工具链完成「综合 → 布局布线 → 比特流生成 → 烧录」完整流程，替代已停止维护的 Xilinx ISE 14.7 与官方 15.52 GB 虚拟机方案。**Windows 发行包内置 Node.js + silinx-fpga / Icarus Verilog / GHDL 工具链，构建与仿真开箱即用**；烧录只需安装一次 Digilent Adept（安装程序随包附带）。
 
 ## 界面预览
 
@@ -13,6 +13,10 @@ M4 报告可视化：构建成功后自动生成时序指标卡、器件资源�
 ![ISE(LTS) M4：报告总览](docs/screenshot-m4-report.png)
 
 ![ISE(LTS) M4：关键路径分析](docs/screenshot-m4-path.png)
+
+M7 引脚约束可视化：UCF 约束映射到 BASYS2 板载资源布局图，冲突 / 未知引脚 / 方向不符 / 缺约束一目了然（下图为含故意错误的演示工程）：
+
+![ISE(LTS) M7：引脚约束可视化](docs/screenshot-m7-pins-issues.png)
 
 ## 项目背景
 
@@ -39,8 +43,24 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | M4 | 时序/资源可视化、关键路径分析、初学者错误解释、windeployqt 便携版打包与 GitHub Releases 发布 | ✅ v0.4.0 |
 | M5 | 功能补全：平台 Flash 持久化烧录、Verilog/VHDL 仿真 + VCD 波形查看、编辑器补全/模板/结构检查、最近工程/多 UCF/深色主题 | ✅ v0.5.0 |
 | M6 | 技术债偿还：词法级端口解析 + 网表核对、错误解释结构化与兜底、单实例/板卡互斥、烧录预检与 IDCODE 校验、增量构建缓存 | ✅ v0.6.0 |
+| M7 | 引脚约束可视化：工具菜单非模态工具窗，BASYS2 板载资源布局图 + 约束核对 + 冲突/未知/方向/缺约束核对；端口选中点击板图分配（总线整组映射）并生成 UCF | ✅ v0.7.0（内置工具链打包，待发布） |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
+
+## 功能特性（M7：引脚约束可视化）
+
+- **工具菜单 → 引脚约束可视化**：非模态工具窗（可与编辑器并行操作）。BASYS2 板载资源布局图（Pmod×4 / PS2 / 时钟 / USB 数据口 / VGA / 数码管 / LED / 拨码 / 按键，62 个用户引脚），按约束状态着色：灰=空闲、绿=已约束、红=冲突/未知引脚、黄=方向不符；
+- **可视化分配生成 UCF**：端口树选中端口（总线选父节点）后点击板图蓝框资源即分配引脚；总线支持整组映射（LED / 拨码 / 按键 / 数码管段码与位码）；「生成 UCF 文件」写回目标 UCF（保留 PERIOD / IOSTANDARD 等非 LOC 语句与注释），可选新建 `generated.ucf` 并自动加入工程；编辑器中无未保存修改时自动重载；
+- 约束核对表（信号 / 引脚 / 板载资源 / 状态 / UCF 文件:行号，未写回显示「待生成」），**双击行跳转 UCF 源码行**；点击板图资源反向选中对应约束行；悬停板图显示占用网络与状态；
+- 三项核对：引脚复用冲突、未知引脚（不在 CP132 用户引脚表）、端口方向与板载器件方向不符（如 output 接按键引脚）；另列缺 LOC 约束的顶层端口（工具链会静默随机分配引脚）；
+- 引脚数据来自 Digilent Basys2 Reference Manual §8 引脚表与 §7 Pmod 电路图（独立数据层 `BoardPins`，不复制任何 IDE 代码）；UCF 解析支持注释、跨行语句与 `<i>` 总线记法并记录行号；
+- 工程打开 / UCF 保存 / 构建完成后自动刷新，另有手动刷新按钮；跟随深色主题。
+
+![引脚约束可视化（深色主题）](docs/screenshot-m7-pins-dark.png)
+
+选中 led[7:0] 后点击 LED 组整组分配，8 位进入「待生成」，蓝框为可分配目标：
+
+![引脚约束可视化（整组分配待生成）](docs/screenshot-m7-pins-assign.png)
 
 ## 功能特性（M6）
 
@@ -95,7 +115,19 @@ cmake --build build
 
 ## 工具链配置
 
-首次运行进入「工具 → 工具链设置」：
+**Windows 发行包（v0.7.0 起）已内置全部可捆绑工具，无需手动配置**：
+
+| 包内位置 | 内容 | 说明 |
+| --- | --- | --- |
+| `tools/node/` | Node.js + silinx-fpga（含 Yosys/WASM、nextpnr、器件数据库） | 构建开箱即用，应用自动优先使用 |
+| `tools/iverilog/` | Icarus Verilog 便携版（含运行库） | Verilog 仿真开箱即用 |
+| `tools/ghdl/` | GHDL mcode 便携版 | VHDL 仿真开箱即用 |
+| `tools/adept/` | Digilent Adept 官方安装程序 + 安装说明 | **烧录唯一需要安装的组件**：先装 runtime（USB 驱动，需管理员），再装 utilities；装完自动检测，无需配路径 |
+| `mcp/` + `skills/` | MCP 服务（含依赖）与 AI Skill | 用包内 `tools/node/node.exe` 即可驱动 |
+
+工具解析优先级：**用户已配置的有效路径 > 包内捆绑 > PATH / 常见安装位置**。「工具 → 工具链设置」的「自动检测 PATH」同样按此优先级填充。
+
+Linux 包与自行编译场景仍需按下表安装外部工具：
 
 | 工具 | 用途 | 获取方式 |
 | --- | --- | --- |
@@ -139,9 +171,9 @@ cmake --build build
 ## 下载与打包
 
 - **Windows 安装版**：[GitHub Releases](https://github.com/safecodefunfun/ISE-LTS/releases) 下载 `ISE-LTS-<版本>-win64-setup.exe`（Inno Setup 安装向导，含开始菜单/可选桌面快捷方式与卸载器）。
-- **Windows 便携版**：同页下载 `ISE-LTS-<版本>-win64.zip`，解压即用（已含 Qt 运行库，无需安装 Qt）。
+- **Windows 便携版**：同页下载 `ISE-LTS-<版本>-win64.zip`，解压即用（已含 Qt 运行库，无需安装 Qt）。**v0.7.0 起内置 Node.js + silinx-fpga / iverilog / GHDL 与 Adept 安装程序（见「工具链配置」），构建/仿真开箱即用，烧录仅需安装一次 Adept。**
 - **Linux AppImage**：同页下载 `ISE-LTS-<版本>-x86_64.AppImage`，`chmod +x` 后双击或命令行直接运行（Qt 运行库与平台插件已捆绑，无需安装 Qt；综合/仿真/烧录仍需按「工具链配置」安装外部工具）。
-- **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程，输出 zip）；`powershell -File scripts/package-win-installer.ps1`（Inno Setup 编译安装包）。
+- **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程 + **内置工具链**，输出 zip；工具源路径可用 `-NodeExe / -SilinxPkg / -IverilogDir / -GhdlDir / -AdeptDir` 指定，`-NoTools` 退回仅应用本体）；`powershell -File scripts/package-win-installer.ps1`（Inno Setup 编译安装包）。
 - **自行打包 Linux**：`bash scripts/package-linux-appimage.sh`（linuxdeploy + qt 插件捆绑 Qt，输出 AppImage；需 Qt6 开发包）；或 `bash scripts/package-linux.sh`（ldd 收集运行库 + xcb 平台插件，输出 tar.gz，附 `iselts.sh` 启动器）。
 - **Qt 版本下限**：源码兼容 Qt 6.2+（Ubuntu 22.04 自带 Qt 6.2 可构建）；Windows 便携/安装包基于 Qt 6.8。
 
@@ -150,7 +182,7 @@ cmake --build build
 - **MCP 多场景套件**：`cd mcp && node test-suite.mjs`（`--no-flash` 跳过实板），11 例覆盖正常设计 / 组合逻辑 / 时序违例 / 语法错误 / 缺失模块 / 缺引脚约束 / 不支持器件 / 板卡检测 / 实板烧录 / 器件不符拦截，当前 11/11 通过。
 - **M5 冒烟套件**：`node test-m5.mjs`，5 例覆盖 Verilog 仿真 / VHDL 仿真 / 平台 Flash 烧录 / MCS 生成 / 工具注册，当前 5/5 通过。
 - **M6 技术债套件**：`node test-m6.mjs`（`--no-flash` 跳过实板），12 例覆盖增量缓存 / 非 ANSI 端口解析 / 板卡互斥 / 烧录预检与 IDCODE 校验 / MCS 字节序，当前 12/12 通过。
-- **C++ 内置自检**：`iselts.exe --selftest`，17 例覆盖端口解析 / UCF 约束 / 网表核对 / 错误解释 / 增量指纹 / MCS 生成，当前 17/17 通过。
+- **C++ 内置自检**：`iselts.exe --selftest`，26 例覆盖端口解析 / UCF 约束 / 网表核对 / 错误解释 / 增量指纹 / MCS 生成 / 板卡引脚表与引脚冲突核对 / 捆绑工具解析，当前 26/26 通过。
 - **MCP 闭环**：`npm test`（构建 → 状态 → 报告 → 检测 → 烧录）。
 - 测试记录与截图见 [docs/roadmap.md](docs/roadmap.md)。
 
@@ -176,3 +208,6 @@ Apache-2.0。依赖的 silinx-fpga 工具链为 Apache-2.0（仅依赖工具链�
 1. Silinx: An Open, Browser-Based HDL Design Platform — https://arxiv.org/abs/2611.11741
 2. An Open Implementation Flow for Spartan-3E/Spartan-6, Checked Byte for Byte Against ISE — https://arxiv.org/abs/2611.13008
 3. silinx-fpga（npm）— https://www.npmjs.com/package/silinx-fpga
+4. Digilent Basys2 Reference Manual（板载引脚表与 Pmod 电路图）— https://digilent.com/reference/_media/basys2:basys2_rm.pdf
+5. Logisim-evolution FPGA Commander（板卡映射交互参考）— https://github.com/logisim-evolution/logisim-evolution
+6. OpenFPGA Deck（引脚核对规则参考：重复引脚 / 未知引脚 / 方向不符）— https://github.com/DeeHDee/openfpga-deck

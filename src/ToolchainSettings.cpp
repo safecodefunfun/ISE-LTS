@@ -1,4 +1,5 @@
 #include "ToolchainSettings.h"
+#include "BundledTools.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -38,6 +39,12 @@ ToolchainConfig ToolchainConfig::load()
     c.simulatorPath = s.value("tools/simulator").toString();
     c.ghdlPath = s.value("tools/ghdl").toString();
     c.dryRun = s.value("tools/dryRun", false).toBool();
+    // 未配置或配置失效时自动解析：包内捆绑工具 > PATH / 常见安装位置（不写回设置）
+    const QString root = BundledTools::rootDir();
+    c.silinxPath = BundledTools::resolveSilinx(c.silinxPath, root);
+    c.loaderPath = BundledTools::resolveLoader(c.loaderPath);
+    c.simulatorPath = BundledTools::resolveIverilog(c.simulatorPath, root);
+    c.ghdlPath = BundledTools::resolveGhdl(c.ghdlPath, root);
     return c;
 }
 
@@ -108,7 +115,8 @@ ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
     layout->addWidget(pathGroup);
     layout->addWidget(tplGroup);
     layout->addWidget(m_dryRun);
-    layout->addWidget(new QLabel(tr("提示：silinx-fpga 内置 Yosys(WASM) 综合与 nextpnr 布局布线，安装：npm install -g silinx-fpga。")));
+    layout->addWidget(new QLabel(tr("提示：发行包已内置 silinx-fpga / Icarus Verilog / GHDL（tools/ 目录，自动优先使用）；"
+                                   "烧录需安装 Digilent Adept（安装包 tools/adept 内附安装程序）。也可自行 npm install -g silinx-fpga。")));
     layout->addWidget(buttons);
 }
 
@@ -139,28 +147,15 @@ void ToolchainDialog::browseTool()
 
 void ToolchainDialog::autoDetect()
 {
+    const QString root = BundledTools::rootDir();
     if (m_silinx->text().isEmpty())
-        m_silinx->setText(QStandardPaths::findExecutable("silinx-fpga"));
+        m_silinx->setText(BundledTools::resolveSilinx(QString(), root));
     if (m_simulator->text().isEmpty())
-        m_simulator->setText(QStandardPaths::findExecutable("iverilog"));
-    if (m_ghdl->text().isEmpty()) {
-        QString ghdl = QStandardPaths::findExecutable("ghdl");
-        const QString bundled = QDir::homePath() + "/tools/ghdl/bin/ghdl.exe";
-        if (ghdl.isEmpty() && QFileInfo::exists(bundled))
-            ghdl = bundled;
-        m_ghdl->setText(ghdl);
-    }
-    if (m_loader->text().isEmpty()) {
-        QString loader = QStandardPaths::findExecutable("djtgcfg");
-        if (loader.isEmpty()) {
-            const QString adept = "C:/Program Files (x86)/Digilent/AdeptUtilities/djtgcfg.exe";
-            if (QFileInfo::exists(adept))
-                loader = adept;
-        }
-        if (loader.isEmpty())
-            loader = QStandardPaths::findExecutable("openFPGALoader");
-        m_loader->setText(loader);
-    }
+        m_simulator->setText(BundledTools::resolveIverilog(QString(), root));
+    if (m_ghdl->text().isEmpty())
+        m_ghdl->setText(BundledTools::resolveGhdl(QString(), root));
+    if (m_loader->text().isEmpty())
+        m_loader->setText(BundledTools::resolveLoader(QString()));
 }
 
 void ToolchainDialog::restoreDefaults()

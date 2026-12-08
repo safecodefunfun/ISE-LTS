@@ -21,6 +21,8 @@ class QMenu;
 class CodeEditor;
 class ReportWidget;
 class WaveformWidget;
+class PinConstraintWidget;
+class PinConstraintDialog;
 
 class MainWindow : public QMainWindow
 {
@@ -55,6 +57,7 @@ private slots:
     void onSimFinished(bool ok, const QString &summary);
     void onWaveformReady(const VcdData &data);
     void editToolchain();
+    void showPinTool();
     void refreshProjectTree();
     void appendBuildLog(const QString &line);
     void onBuildStageStarted(int stage, const QString &name);
@@ -71,6 +74,7 @@ private:
     void rebuildRecentMenu();
     void recordRecentProject(const QString &path);
     CodeEditor *openFileInEditor(const QString &path);
+    void reloadEditorIfUnmodified(const QString &path);
     bool saveFile(CodeEditor *editor);
     bool confirmDiscardUnsaved();
     void loadReport();
@@ -90,6 +94,8 @@ private:
     QPlainTextEdit *m_buildLog = nullptr;
     QPlainTextEdit *m_flashLog = nullptr;
     ReportWidget *m_report = nullptr;
+    PinConstraintWidget *m_pins = nullptr;
+    PinConstraintDialog *m_pinsDlg = nullptr;
     WaveformWidget *m_waveform = nullptr;
     QPlainTextEdit *m_simLog = nullptr;
     QSpinBox *m_simTimeSpin = nullptr;

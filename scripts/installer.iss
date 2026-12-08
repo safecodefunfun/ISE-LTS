@@ -1,5 +1,5 @@
 #define MyAppName "ISE(LTS)"
-#define MyAppVersion "0.6.0"
+#define MyAppVersion "0.7.0"
 #define MyAppPublisher "safecodefunfun"
 #define MyAppURL "https://github.com/safecodefunfun/ISE-LTS"
 #define MyAppExeName "iselts.exe"

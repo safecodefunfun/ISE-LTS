@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$ver = '0.6.0'
+$ver = '0.7.0'
 $payload = Join-Path $root "dist\ISE-LTS-$ver-win64"
 if (-not (Test-Path (Join-Path $payload 'iselts.exe'))) {
     & (Join-Path $PSScriptRoot 'package-win.ps1')

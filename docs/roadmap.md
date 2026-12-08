@@ -129,3 +129,39 @@ M5 冒烟套件 `mcp/test-m5.mjs`（5/5 通过）：
 | 多实例抢占板卡 | GUI 单实例锁 + GUI/MCP 共用跨进程板卡锁 | ✅ v0.6.0 |
 | 烧录无校验 | 烧录前器件匹配预检 + 烧录后 IDCODE 回读（djtgcfg 无位流读回，器件级校验） | ✅ v0.6.0 |
 | 学期工期有限 | 严守业务范围，先闭环后优化 | 持续 |
+
+## M7 — 引脚约束可视化（v0.7.0 已打包，待发布）
+
+目标：让 UCF 约束"看得见、核得对"——映射到 BASYS2 板载资源布局图，并核对冲突 / 未知引脚 / 方向不符 / 缺约束。
+
+开源经验调研（先调研后实现）：
+
+- **Logisim-evolution FPGA Commander**：设计端口与板卡资源双向联动、点击兼容目标高亮 → 本实现板图点击 ↔ 核对表行双向联动、双击跳转 UCF 源码行；
+- **OpenFPGA Deck**（VS Code 扩展）：重复引脚 / 未知引脚 / 方向不符三项核对、按外设分组 → 三项核对规则与分组直接借鉴；
+- **FPGA Pin Planner / pinout(Rust) / kicad-pinout-generator**：数据与渲染分离、表格化元数据 → 独立 `BoardPins` 数据层 + `PinConstraintWidget` 渲染层；
+- **Silinx** 板卡仿真器：板形化界面思路（仅借鉴 UX，不复制 AGPL 代码）。
+
+实现清单：
+
+- [x] `BoardPins` 数据层：62 个用户引脚，源自 Digilent Basys2 RM §8 完整引脚表 + §7 Pmod 电路图交叉核实（含易错引脚 BTN2=M4、AN2=M13、JA3=J3、JB4=B7）；UCF 逐行解析（# 与 // 注释、跨行语句、`<i>` 记法）并记录语句起始行号；
+- [x] `PinConstraintWidget`：QPainter 板面布局图（按实物方位：Pmod 顶边、USB/PS2 左、VGA 右、数码管右中、LED/拨码/按键底边），状态着色 灰=空闲 / 绿=已约束 / 红=冲突或未知 / 黄=方向不符；悬停提示占用网络；核对表（信号/引脚/板载资源/状态/文件:行号）+ 缺 LOC 端口列表 + 统计摘要 + 图例 + 刷新按钮；
+- [x] MainWindow 集成：**工具菜单 → 引脚约束可视化** 非模态工具窗（取代输出面板页签）；工程打开 / UCF 保存 / 构建完成自动刷新（窗口打开时）；深色主题适配；
+- [x] 可视化分配生成 UCF：端口树（含逐位展开）选中 + 板图点击分配（蓝框=兼容且空闲/同网络目标）；总线整组映射（LED/SW/BTN/7SEG 段码与位码）；占用冲突与方向不符拦截；清除所选 / 重置为文件；「生成 UCF」保留非 LOC 语句写回，新建 generated.ucf 自动加入工程并保存，编辑器无未保存修改时自动重载；
+- [x] 自检新增 5 例（板卡引脚表 / UCF 行号与跨行 / 冲突-未知-方向核对 / UCF 生成保留与回读 / 整组映射与方向兼容），`--selftest` 22/22 通过；
+- [x] 实现期修复：`pinUsers` 原始 `<i>` 记法与归一化 `[i]` 比较不一致导致同总线重分配误判占用；板侧 `in/out` 与端口 `input/output` 未归一导致方向兼容恒假；
+- [x] 修复 `scripts/build.ps1` 潜藏 bug：`-DCMAKE_BUILD_TYPE=$BuildType` 未加引号，PowerShell 参数模式下以 `-` 开头的裸参数不做变量展开，字面量 `$BuildType` 写入 CMake 缓存导致 ninja 解析失败；加引号修复；
+- [x] GUI 截图验证四组：`docs/screenshot-m7-pins.png`（工具窗亮色正常）、`screenshot-m7-pins-assign.png`（整组分配待生成）、`screenshot-m7-pins-issues.png`（亮色含冲突/方向不符/缺约束）、`screenshot-m7-pins-dark.png`（深色）。验证时桌面有旧版实例占用单实例锁，改用同源码编译的验证程序（独立 QSettings 组织名、不触碰运行中实例）渲染截取，并以合成鼠标事件验证点击分配闭环。
+
+后续候选：点击空闲板载资源回写 LOC（Logisim 式点击映射）、核对结果经 MCP 工具暴露给 AI Agent。
+## v0.7.0 — 内置工具链打包（安装即用）
+
+目标：消除"装完软件还要手动装 Node/silinx/仿真器"的分发缺口，Windows 主包开箱即用。
+
+- [x] `BundledTools` 解析层：用户已配置有效路径 > 包内 tools/ 捆绑 > PATH/常见安装位置；`ToolchainConfig::load()` 与「自动检测 PATH」统一走此优先级，不写回设置；
+- [x] `package-win.ps1` 内置：tools/node（Node.js + silinx-fpga 含嵌套依赖与 npm 风格 shim）、tools/iverilog（bin+lib+MinGW 运行库）、tools/ghdl（bin+lib+include）、tools/adept（官方 Runtime/Utilities 安装器 + 安装说明）、mcp（含 node_modules 与测试脚本）+ skills、THIRD-PARTY-NOTICES.md；
+- [x] MCP `server.mjs` 同步捆绑解析（mcp/../tools），包内 node 即可驱动；修复缺失的 `fileURLToPath` 导入；
+- [x] 烧录器缺失引导：FlashManager / ErrorExplainer 指向包内 tools/adept 安装器（USB 驱动无法便携化，唯一需安装组件）；
+- [x] 自检新增 4 例捆绑解析用例，`--selftest` 26/26；
+- [x] **干净环境验收**（临时清空工具链注册表 + PATH 仅 system32）：包内自检 26/26；零配置 CLI 构建走包内 shim 生成 72,738 B 比特流；包内 iverilog/GHDL 仿真均生成 VCD；包内 node 驱动 MCP 闭环含实板烧录（Programming succeeded + IDCODE 100 次）；验收后注册表已恢复；
+- [x] 仓库回归：test-suite 11/11（含实板）；
+- 产物：便携版 zip 约 209 MB（解压 425.6 MB）、Inno Setup 安装包；版本 0.7.0（M7 + 内置工具链，待发布）。

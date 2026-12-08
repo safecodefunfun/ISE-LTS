@@ -13,7 +13,7 @@ int main(int argc, char *argv[])
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.svg")));
     app.setOrganizationName("ISE-LTS");
     app.setApplicationName("ISE-LTS");
-    app.setApplicationVersion("0.6.0");
+    app.setApplicationVersion("0.7.0");
     const QStringList args = app.arguments();
     if (args.contains("--selftest"))
         return runSelfTest();

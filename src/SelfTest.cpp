@@ -1,6 +1,8 @@
 // ISE(LTS) 内置自检：iselts.exe --selftest
 // 覆盖 M6 技术债修复的核心逻辑（端口解析 / 错误兜底 / 增量指纹 / MCS）。
 #include "BuildCache.h"
+#include "BoardPins.h"
+#include "BundledTools.h"
 #include "ErrorExplainer.h"
 #include "McsGenerator.h"
 #include "VerilogPorts.h"
@@ -175,6 +177,74 @@ int runSelfTest()
         writeFile(bigPath, bigBit);
         const QString bigMcs = McsGenerator::fromBitFile(bigPath, &err);
         check("MCS 跨 64KB 地址记录", bigMcs.contains(":020000040001F9"));
+    }
+
+    // 10. 引脚约束可视化：板卡引脚表 / UCF 行号解析 / 冲突与方向核对
+    {
+        const BoardPin *ld0 = BoardPins::find("m5");
+        const BoardPin *btn2 = BoardPins::find("M4");
+        const BoardPin *an2 = BoardPins::find("M13");
+        const BoardPin *clk = BoardPins::find("B8");
+        check("板卡引脚表", ld0 && ld0->resource == "LD0" && btn2 && btn2->resource == "BTN2"
+              && an2 && an2->resource == "AN2" && clk && clk->group == "CLK"
+              && BoardPins::all().size() >= 60 && !BoardPins::find("H14"));
+        QTemporaryDir tmp;
+        const QString ucf = tmp.filePath("a.ucf");
+        writeFile(ucf, "# comment\nNET \"clk\" LOC = \"b8\";\n\nNET \"sw<1>\"\n  LOC = \"L3\";\n");
+        const auto locs = BoardPins::parseUcf({ucf});
+        check("UCF 行号与跨行解析", locs.size() == 2 && locs[0].net == "clk" && locs[0].pin == "B8"
+              && locs[0].line == 2 && locs[1].net == "sw[1]" && locs[1].line == 4);
+        const QString src = tmp.filePath("top.v");
+        writeFile(src, "module top(input clk, input [1:0] sw, input btn, output led, output seg);\nendmodule\n");
+        const QString bad = tmp.filePath("bad.ucf");
+        writeFile(bad, "NET \"clk\" LOC = \"B8\";\nNET \"sw<0>\" LOC = \"P11\";\nNET \"sw<1>\" LOC = \"P11\";\n"
+                       "NET \"led\" LOC = \"M5\";\nNET \"seg\" LOC = \"G12\";\nNET \"x\" LOC = \"Z9\";\n");
+        const auto a = BoardPins::analyze({src}, {bad}, "top");
+        check("引脚冲突/未知/方向核对", a.conflicts == 2 && a.unknown == 1 && a.dirMismatch == 1
+              && a.missing == QStringList{"btn"} && a.entries.size() == 6);
+    }
+
+    // 11. UCF 生成（保留非 LOC 语句、回读一致）与整组映射 / 方向兼容
+    {
+        QTemporaryDir tmp2;
+        const QString base = tmp2.filePath("base.ucf");
+        writeFile(base, "# hdr\nNET \"clk\" LOC = \"B8\";\nNET \"clk\" PERIOD = 20 ns;\n");
+        QList<UcfLoc> locs;
+        UcfLoc a; a.net = "clk"; a.display = "clk"; a.pin = "B8"; locs << a;
+        UcfLoc b; b.net = "led[0]"; b.display = "led<0>"; b.pin = "M5"; locs << b;
+        const QString text = BoardPins::generateUcfText(locs, base);
+        const QString gen = tmp2.filePath("gen.ucf");
+        writeFile(gen, text.toUtf8());
+        const auto back = BoardPins::parseUcf({gen});
+        check("UCF 生成保留非 LOC 且回读一致", text.contains("PERIOD = 20 ns") && text.contains("# hdr")
+              && back.size() == 2 && back[0].net == "clk" && back[1].net == "led[0]" && back[1].pin == "M5");
+        check("整组映射与方向兼容", BoardPins::busGroupPins("LED") == QStringList({"M5", "M11", "P7", "P6", "N5", "N4", "P4", "G1"})
+              && BoardPins::busGroupFor("K14") == "7SEG_AN" && BoardPins::busGroupFor("L14") == "7SEG_SEG"
+              && !BoardPins::dirCompatible("in", "output") && BoardPins::dirCompatible("io", "output")
+              && BoardPins::dirCompatible("out", "output") && BoardPins::dirCompatible("in", "input"));
+    }
+
+    // 12. 捆绑工具解析（发行包 tools/ 目录优先级）
+    {
+        QTemporaryDir tmp;
+        const QString root = tmp.path() + QStringLiteral("/tools");
+        QDir().mkpath(root + QStringLiteral("/node"));
+        QDir().mkpath(root + QStringLiteral("/iverilog/bin"));
+        QDir().mkpath(root + QStringLiteral("/ghdl/bin"));
+        writeFile(root + QStringLiteral("/node/silinx-fpga.cmd"), "@echo off\r\n");
+        writeFile(root + QStringLiteral("/iverilog/bin/iverilog.exe"), "x");
+        writeFile(root + QStringLiteral("/ghdl/bin/ghdl.exe"), "x");
+        check("捆绑工具解析",
+              BundledTools::resolveSilinx(QString(), root) == QDir::toNativeSeparators(BundledTools::silinxIn(root))
+              && BundledTools::resolveIverilog(QString(), root) == QDir::toNativeSeparators(BundledTools::iverilogIn(root))
+              && BundledTools::resolveGhdl(QString(), root) == QDir::toNativeSeparators(BundledTools::ghdlIn(root)));
+        const QString cfg = tmp.filePath("my-silinx.cmd");
+        writeFile(cfg, "@echo off\r\n");
+        check("已配置路径优先于捆绑", BundledTools::resolveSilinx(cfg, root) == cfg);
+        check("无效配置回退捆绑",
+              BundledTools::resolveSilinx(tmp.filePath("not-exist.cmd"), root)
+                  == QDir::toNativeSeparators(BundledTools::silinxIn(root)));
+        check("Adept 安装器目录", BundledTools::adeptDirIn(root) == root + QStringLiteral("/adept"));
     }
 
     std::printf("=== selftest: %d PASS / %d FAIL ===\n", g_pass, g_fail);

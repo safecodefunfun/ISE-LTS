@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ISELTS VERSION 0.6.0 LANGUAGES CXX)
+project(ISELTS VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,8 @@ qt_add_executable(iselts WIN32
     src/Highlighter.h
     src/ToolchainSettings.cpp
     src/ToolchainSettings.h
+    src/BundledTools.cpp
+    src/BundledTools.h
     src/BuildPipeline.cpp
     src/BuildPipeline.h
     src/FlashManager.cpp
@@ -41,6 +43,10 @@ qt_add_executable(iselts WIN32
     src/SimManager.h
     src/VerilogPorts.cpp
     src/VerilogPorts.h
+    src/BoardPins.cpp
+    src/BoardPins.h
+    src/PinConstraintWidget.cpp
+    src/PinConstraintWidget.h
     src/BoardLock.cpp
     src/BoardLock.h
     src/BuildCache.cpp

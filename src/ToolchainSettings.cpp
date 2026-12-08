@@ -62,6 +62,20 @@ void ToolchainConfig::save() const
     s.setValue("tools/dryRun", dryRun);
 }
 
+void ToolchainConfig::refreshMissing(const QString &root)
+{
+    // resolve* 对有效配置原样返回，仅空/失效路径走捆绑与 PATH 重查找
+    silinxPath = BundledTools::resolveSilinx(silinxPath, root);
+    loaderPath = BundledTools::resolveLoader(loaderPath);
+    simulatorPath = BundledTools::resolveIverilog(simulatorPath, root);
+    ghdlPath = BundledTools::resolveGhdl(ghdlPath, root);
+}
+
+void ToolchainConfig::refreshMissing()
+{
+    refreshMissing(BundledTools::rootDir());
+}
+
 ToolchainDialog::ToolchainDialog(const ToolchainConfig &config, QWidget *parent)
     : QDialog(parent)
 {

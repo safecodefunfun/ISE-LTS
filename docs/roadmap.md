@@ -165,3 +165,16 @@ M5 冒烟套件 `mcp/test-m5.mjs`（5/5 通过）：
 - [x] **干净环境验收**（临时清空工具链注册表 + PATH 仅 system32）：包内自检 26/26；零配置 CLI 构建走包内 shim 生成 72,738 B 比特流；包内 iverilog/GHDL 仿真均生成 VCD；包内 node 驱动 MCP 闭环含实板烧录（Programming succeeded + IDCODE 100 次）；验收后注册表已恢复；
 - [x] 仓库回归：test-suite 11/11（含实板）；
 - 产物：便携版 zip 约 209 MB（解压 425.6 MB）、Inno Setup 安装包；版本 0.7.0（M7 + 内置工具链，待发布）。
+
+## v0.8.0-beta — 安装向导集成 Adept + 烧录器路径使用时重解析
+
+背景：v0.7.0-alpha 用户反馈——djtgcfg 已装在默认路径，但 ISE-LTS 启动时一次性解析并缓存工具路径，运行期间安装 Adept 后不重启就一直报「烧录器未就绪」；且「未找到 exe」与「找到但进程启动失败」两类错误混在一起。
+
+- [x] `ToolchainConfig::refreshMissing()`：仅对为空/失效的路径重新解析（有效配置不动、不写回设置）；MainWindow 在构建/仿真/烧录/平台 Flash/检测入口统一调用——**运行期间新装工具无需重启即可生效**；
+- [x] 错误区分：FlashManager 缺失路径报「未找到 djtgcfg.exe（已搜索 PATH 与默认安装位置）」，FailedToStart 报「找到烧录器但进程启动失败」；预检 runSync 增加 started 出参区分进程未启动与退出码非 0；ErrorExplainer 拆分为「未找到烧录器」与「烧录器进程启动失败」两条规则；
+- [x] 安装向导集成 Adept：installer.iss 新增 adept 任务（默认勾选），[Run] 以 NSIS `/S` 静默依次安装包内 Runtime + Utilities（shellexec 尊重 UAC），[Code] 检测默认位置已有 djtgcfg.exe 则自动隐藏/跳过；/SILENT 无人值守时跳过以免阻塞；
+- [x] 烧录日志落盘工程 `build/flash.log`（含错误解释），便于无界面排查与反馈附带日志；
+- [x] CLI 新增 `--flash`（对已构建工程直接烧录）与 `--detect`（板卡检测），便于脚本化与无头验证；
+- [x] 自检新增 3 例（失效路径重解析 / 刷新不改动有效配置 / 烧录错误两类区分），`--selftest` 29/29；
+- 实板复测（先开 ISE-LTS 再装 Adept、不重启重试）由团队成员在另一台电脑执行；
+- 产物：便携版 zip + Inno Setup 安装包，GitHub prerelease `v0.8.0-beta`。

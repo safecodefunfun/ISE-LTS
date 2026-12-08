@@ -43,7 +43,8 @@ Verilog 源码 + UCF ──► silinx-fpga build（一条命令完成）
 | M4 | 时序/资源可视化、关键路径分析、初学者错误解释、windeployqt 便携版打包与 GitHub Releases 发布 | ✅ v0.4.0 |
 | M5 | 功能补全：平台 Flash 持久化烧录、Verilog/VHDL 仿真 + VCD 波形查看、编辑器补全/模板/结构检查、最近工程/多 UCF/深色主题 | ✅ v0.5.0 |
 | M6 | 技术债偿还：词法级端口解析 + 网表核对、错误解释结构化与兜底、单实例/板卡互斥、烧录预检与 IDCODE 校验、增量构建缓存 | ✅ v0.6.0 |
-| M7 | 引脚约束可视化：工具菜单非模态工具窗，BASYS2 板载资源布局图 + 约束核对 + 冲突/未知/方向/缺约束核对；端口选中点击板图分配（总线整组映射）并生成 UCF | ✅ v0.7.0（内置工具链打包，待发布） |
+| M7 | 引脚约束可视化：工具菜单非模态工具窗，BASYS2 板载资源布局图 + 约束核对 + 冲突/未知/方向/缺约束核对；端口选中点击板图分配（总线整组映射）并生成 UCF | ✅ v0.7.0-alpha（内置工具链打包） |
+| M8 | 安装向导引导安装 Adept；工具路径使用时重解析（运行期间安装无需重启）；烧录错误区分「未找到 djtgcfg」与「进程启动失败」；烧录日志落盘 build/flash.log；CLI 新增 --flash / --detect | ✅ v0.8.0-beta |
 
 详见 [docs/roadmap.md](docs/roadmap.md)。
 
@@ -122,10 +123,10 @@ cmake --build build
 | `tools/node/` | Node.js + silinx-fpga（含 Yosys/WASM、nextpnr、器件数据库） | 构建开箱即用，应用自动优先使用 |
 | `tools/iverilog/` | Icarus Verilog 便携版（含运行库） | Verilog 仿真开箱即用 |
 | `tools/ghdl/` | GHDL mcode 便携版 | VHDL 仿真开箱即用 |
-| `tools/adept/` | Digilent Adept 官方安装程序 + 安装说明 | **烧录唯一需要安装的组件**：先装 runtime（USB 驱动，需管理员），再装 utilities；装完自动检测，无需配路径 |
+| `tools/adept/` | Digilent Adept 官方安装程序 + 安装说明 | **烧录唯一需要安装的组件**：安装包（setup.exe）会在安装向导中默认引导安装（已装自动跳过）；便携版手动先装 runtime（USB 驱动，需管理员）再装 utilities。**装完直接重试即可，无需重启 ISE-LTS，也无需配路径** |
 | `mcp/` + `skills/` | MCP 服务（含依赖）与 AI Skill | 用包内 `tools/node/node.exe` 即可驱动 |
 
-工具解析优先级：**用户已配置的有效路径 > 包内捆绑 > PATH / 常见安装位置**。「工具 → 工具链设置」的「自动检测 PATH」同样按此优先级填充。
+工具解析优先级：**用户已配置的有效路径 > 包内捆绑 > PATH / 常见安装位置**。「工具 → 工具链设置」的「自动检测 PATH」同样按此优先级填充。v0.8.0 起，路径为空或失效时会在**每次构建/仿真/烧录/检测前自动重新解析**——运行期间新安装的工具（如 Adept）无需重启即可生效。
 
 Linux 包与自行编译场景仍需按下表安装外部工具：
 
@@ -170,7 +171,7 @@ Linux 包与自行编译场景仍需按下表安装外部工具：
 
 ## 下载与打包
 
-- **Windows 安装版**：[GitHub Releases](https://github.com/safecodefunfun/ISE-LTS/releases) 下载 `ISE-LTS-<版本>-win64-setup.exe`（Inno Setup 安装向导，含开始菜单/可选桌面快捷方式与卸载器）。
+- **Windows 安装版**：[GitHub Releases](https://github.com/safecodefunfun/ISE-LTS/releases) 下载 `ISE-LTS-<版本>-win64-setup.exe`（Inno Setup 安装向导，含开始菜单/可选桌面快捷方式与卸载器）。**v0.8.0 起安装向导默认勾选「Install Digilent Adept」，首次安装直接完成烧录驱动安装（已装自动跳过；可能弹出 UAC 确认），装完即可烧录。**
 - **Windows 便携版**：同页下载 `ISE-LTS-<版本>-win64.zip`，解压即用（已含 Qt 运行库，无需安装 Qt）。**v0.7.0 起内置 Node.js + silinx-fpga / iverilog / GHDL 与 Adept 安装程序（见「工具链配置」），构建/仿真开箱即用，烧录仅需安装一次 Adept。**
 - **Linux AppImage**：同页下载 `ISE-LTS-<版本>-x86_64.AppImage`，`chmod +x` 后双击或命令行直接运行（Qt 运行库与平台插件已捆绑，无需安装 Qt；综合/仿真/烧录仍需按「工具链配置」安装外部工具）。
 - **自行打包 Windows**：`powershell -File scripts/package-win.ps1`（windeployqt 收集运行库 + 示例工程 + **内置工具链**，输出 zip；工具源路径可用 `-NodeExe / -SilinxPkg / -IverilogDir / -GhdlDir / -AdeptDir` 指定，`-NoTools` 退回仅应用本体）；`powershell -File scripts/package-win-installer.ps1`（Inno Setup 编译安装包）。

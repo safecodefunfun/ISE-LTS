@@ -73,6 +73,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(&m_flash, &FlashManager::logLine, this, [this](const QString &line) {
         m_flashLog->appendPlainText(line);
         m_bottomTabs->setCurrentWidget(m_flashLog);
+        appendFlashLogFile(line);
     });
     connect(&m_flash, &FlashManager::flashFinished, this, &MainWindow::onFlashFinished);
     connect(&m_sim, &SimManager::logLine, this, [this](const QString &line) {
@@ -263,11 +264,11 @@ void MainWindow::setupMenus()
     auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
     act(helpMenu, tr("关于"), this, [this] {
         QMessageBox::about(this, tr("关于 ISE(LTS)"),
-            tr("<b>ISE(LTS) v0.7.0（M7）</b><br>"
+            tr("<b>ISE(LTS) v0.8.0</b><br>"
                "BASYS2（Spartan-3E）Win11 / Linux 原生开发工具。<br>"
                "构建：silinx-fpga 一体化综合/布线/时序/比特流；烧录：Digilent Adept（含平台 Flash 持久化）；仿真：Icarus Verilog + VCD 波形。<br>"
-               "发行包内置 Node.js + silinx-fpga / Icarus Verilog / GHDL（tools/ 目录，开箱即用）；烧录需安装 Digilent Adept（tools/adept 内附安装程序）。<br>"
-               "工具链路径与命令模板可在“工具链设置”中配置。"));
+               "发行包内置 Node.js + silinx-fpga / Icarus Verilog / GHDL（tools/ 目录，开箱即用）；安装包会在安装向导中引导安装 Digilent Adept（便携版安装器在 tools/adept）。<br>"
+               "运行期间新安装的工具无需重启即可被识别；工具链路径与命令模板可在“工具链设置”中配置。"));
     });
 
     auto *toolbar = addToolBar(tr("主工具栏"));
@@ -548,6 +549,7 @@ void MainWindow::startBuild(bool force)
 {
     if (m_pipeline.isRunning())
         return;
+    m_toolchain.refreshMissing(); // 运行期间新装的工具无需重启即可生效
     if (!m_projectManager.hasProject()) {
         QMessageBox::information(this, tr("构建"), tr("请先新建或打开工程"));
         return;
@@ -747,6 +749,7 @@ void MainWindow::flashBoard()
 {
     if (m_flash.isBusy())
         return;
+    m_toolchain.refreshMissing(); // 运行期间安装的 Adept 无需重启即可被找到
     if (!m_projectManager.hasProject()) {
         QMessageBox::information(this, tr("烧录"), tr("请先新建或打开工程"));
         return;
@@ -761,6 +764,7 @@ void MainWindow::flashPlatform()
 {
     if (m_flash.isBusy())
         return;
+    m_toolchain.refreshMissing();
     if (!m_projectManager.hasProject()) {
         QMessageBox::information(this, tr("Flash 烧录"), tr("请先新建或打开工程"));
         return;
@@ -781,6 +785,7 @@ void MainWindow::runSimulation()
 {
     if (m_sim.isBusy())
         return;
+    m_toolchain.refreshMissing();
     if (!m_projectManager.hasProject()) {
         QMessageBox::information(this, tr("仿真"), tr("请先新建或打开工程"));
         return;
@@ -808,6 +813,7 @@ void MainWindow::detectBoard()
 {
     if (m_flash.isBusy())
         return;
+    m_toolchain.refreshMissing();
     m_bottomTabs->setCurrentWidget(m_flashLog);
     m_flash.detectBoard(m_toolchain);
 }
@@ -815,13 +821,26 @@ void MainWindow::detectBoard()
 void MainWindow::onFlashFinished(bool ok, const QString &summary)
 {
     m_flashLog->appendPlainText(QString("=== %1 ===").arg(summary));
+    appendFlashLogFile(QString("=== %1 ===").arg(summary));
     if (!ok) {
         const QString explanation = ErrorExplainer::explainFlash(m_flashLog->toPlainText());
-        if (!explanation.isEmpty())
+        if (!explanation.isEmpty()) {
             m_flashLog->appendPlainText(explanation);
+            appendFlashLogFile(explanation);
+        }
     }
     m_statusLabel->setText(summary);
     statusBar()->showMessage(summary, 8000);
+}
+
+// 烧录日志同步落盘到工程 build/flash.log，便于无界面排查与反馈附带日志
+void MainWindow::appendFlashLogFile(const QString &line)
+{
+    if (!m_projectManager.hasProject())
+        return;
+    QFile f(QDir(m_projectManager.project().buildDir()).filePath("flash.log"));
+    if (f.open(QIODevice::Append | QIODevice::Text))
+        f.write(line.toUtf8() + '\n');
 }
 
 void MainWindow::editToolchain()

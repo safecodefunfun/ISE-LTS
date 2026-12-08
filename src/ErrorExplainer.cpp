@@ -171,10 +171,13 @@ QString explainFlash(const QString &log)
         {"(正被其他|占用)", "板卡被占用",
          "另一个 ISE-LTS 实例或 MCP 进程正在操作板卡。等待其烧录完成后重试；"
          "若确认无其他进程，可删除临时目录下的 iselts-board.lock 锁文件。"},
-        {"(enoent|spawn|not recognized|不是内部或外部命令|无法启动|未配置|未安装)", "烧录器未就绪",
-         "djtgcfg 未安装或路径未配置。发行包 tools/adept 目录内附 Digilent Adept 安装程序"
-         "（先装 digilent-adept-runtime.exe，再装 digilent-adept-utilities.exe，需管理员权限）；"
-         "安装后重试，或在“工具 → 工具链设置”中指定烧录器路径。"},
+        {"(进程启动失败|进程无法启动)", "烧录器进程启动失败",
+         "已找到 djtgcfg.exe 但无法运行（与“未找到”是两类问题）：可能被安全软件拦截、文件损坏，"
+         "或 Adept Runtime 未装全。建议检查杀毒软件隔离区，或重装 Adept Runtime + Utilities 后直接重试，无需重启 ISE(LTS)。"},
+        {"(enoent|spawn|not recognized|不是内部或外部命令|未配置|未安装|未找到 djtgcfg)", "未找到烧录器",
+         "未找到 djtgcfg.exe（已搜索 PATH 与默认安装位置）。安装包方式会在安装向导中引导安装 Adept；"
+         "便携版安装器在包内 tools/adept（先装 digilent-adept-runtime.exe，再装 digilent-adept-utilities.exe，需管理员权限）。"
+         "安装完成后直接重试即可，无需重启 ISE(LTS)；也可在“工具 → 工具链设置”中手动指定路径。"},
     };
     QStringList blocks = applyRules(log, rules);
     if (blocks.isEmpty()) {

@@ -5,6 +5,7 @@
 #include "BundledTools.h"
 #include "ErrorExplainer.h"
 #include "McsGenerator.h"
+#include "ToolchainSettings.h"
 #include "VerilogPorts.h"
 
 #include <QDir>
@@ -245,6 +246,41 @@ int runSelfTest()
               BundledTools::resolveSilinx(tmp.filePath("not-exist.cmd"), root)
                   == QDir::toNativeSeparators(BundledTools::silinxIn(root)));
         check("Adept 安装器目录", BundledTools::adeptDirIn(root) == root + QStringLiteral("/adept"));
+    }
+
+    // 13. 使用前刷新：失效路径重解析（运行期间新装工具无需重启），有效配置不动
+    {
+        QTemporaryDir tmp;
+        const QString root = tmp.path() + QStringLiteral("/tools");
+        QDir().mkpath(root + QStringLiteral("/node"));
+        QDir().mkpath(root + QStringLiteral("/iverilog/bin"));
+        QDir().mkpath(root + QStringLiteral("/ghdl/bin"));
+        writeFile(root + QStringLiteral("/node/silinx-fpga.cmd"), "@echo off\r\n");
+        writeFile(root + QStringLiteral("/iverilog/bin/iverilog.exe"), "x");
+        writeFile(root + QStringLiteral("/ghdl/bin/ghdl.exe"), "x");
+        ToolchainConfig rc;
+        rc.silinxPath = root + QStringLiteral("/node/gone.cmd"); // 曾有效、现已失效
+        rc.refreshMissing(root);
+        check("失效路径使用时重解析",
+              rc.silinxPath == QDir::toNativeSeparators(BundledTools::silinxIn(root))
+                  && rc.simulatorPath == QDir::toNativeSeparators(BundledTools::iverilogIn(root))
+                  && rc.ghdlPath == QDir::toNativeSeparators(BundledTools::ghdlIn(root)),
+              rc.silinxPath);
+        const QString cfg = tmp.filePath("my-tool.cmd");
+        writeFile(cfg, "@echo off\r\n");
+        ToolchainConfig keep;
+        keep.silinxPath = cfg;
+        keep.refreshMissing(root);
+        check("刷新不改动有效配置", keep.silinxPath == cfg);
+        const QString notFound = ErrorExplainer::explainFlash(
+            QStringLiteral("[错误] 未找到 djtgcfg.exe（已搜索 PATH 与默认安装位置）"));
+        const QString startFail = ErrorExplainer::explainFlash(
+            QStringLiteral("[错误] 找到烧录器但进程启动失败：Unknown error"));
+        check("烧录错误区分缺失与启动失败",
+              notFound.contains(QStringLiteral("未找到烧录器"))
+                  && !notFound.contains(QStringLiteral("烧录器进程启动失败"))
+                  && startFail.contains(QStringLiteral("烧录器进程启动失败"))
+                  && !startFail.contains(QStringLiteral("未找到烧录器")));
     }
 
     std::printf("=== selftest: %d PASS / %d FAIL ===\n", g_pass, g_fail);

@@ -20,6 +20,10 @@ struct ToolchainConfig {
     static ToolchainConfig load();
     void save() const;
     static ToolchainConfig defaults();
+    // 使用前刷新：仅对为空或已失效的路径重新解析（运行期间新装的工具无需重启即可生效）。
+    // 有效路径不改动、不写回设置。root 供自检验证注入。
+    void refreshMissing(const QString &root);
+    void refreshMissing();
 };
 
 class ToolchainDialog : public QDialog

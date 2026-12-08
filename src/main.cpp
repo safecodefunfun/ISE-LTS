@@ -13,7 +13,7 @@ int main(int argc, char *argv[])
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.svg")));
     app.setOrganizationName("ISE-LTS");
     app.setApplicationName("ISE-LTS");
-    app.setApplicationVersion("0.7.0");
+    app.setApplicationVersion("0.8.0");
     const QStringList args = app.arguments();
     if (args.contains("--selftest"))
         return runSelfTest();
@@ -36,7 +36,11 @@ int main(int argc, char *argv[])
                 w.startBuild();
             if (args.contains("--simulate"))
                 w.startSimulation();
+            if (args.contains("--flash"))
+                w.flashBoard();
         }
     }
+    if (args.contains("--detect"))
+        w.detectBoard();
     return app.exec();
 }

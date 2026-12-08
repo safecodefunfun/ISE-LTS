@@ -34,6 +34,8 @@ public:
 public slots:
     void startBuild(bool force = false);
     void startSimulation();
+    void flashBoard();
+    void detectBoard();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -50,9 +52,7 @@ private slots:
     void setTopModule();
     void openTreeItem(QTreeWidgetItem *item, int column);
     void stopBuild();
-    void flashBoard();
     void flashPlatform();
-    void detectBoard();
     void runSimulation();
     void onSimFinished(bool ok, const QString &summary);
     void onWaveformReady(const VcdData &data);
@@ -79,6 +79,7 @@ private:
     bool confirmDiscardUnsaved();
     void loadReport();
     void setBuildActionsEnabled(bool idle);
+    void appendFlashLogFile(const QString &line);
 
     ProjectManager m_projectManager;
     ToolchainConfig m_toolchain;

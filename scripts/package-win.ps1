@@ -5,7 +5,7 @@
 # -NoTools 仅打包应用本体（旧行为）；默认尽可能收集并内置全部工具，缺失项给出警告。
 param(
     [string]$QtDir = "$env:USERPROFILE\Qt\6.8.3\mingw_64",
-    [string]$Version = "0.7.0",
+    [string]$Version = "0.8.0",
     [string]$NodeExe = '',
     [string]$SilinxPkg = '',
     [string]$IverilogDir = "$env:USERPROFILE\tools\iverilog\pkg\mingw64",

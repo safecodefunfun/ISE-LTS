@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
 
 qt_add_executable(iselts WIN32
     src/main.cpp
@@ -56,6 +56,6 @@ qt_add_executable(iselts WIN32
     resources/appicon.rc
 )
 
-target_link_libraries(iselts PRIVATE Qt6::Widgets)
+target_link_libraries(iselts PRIVATE Qt6::Widgets Qt6::Concurrent)
 
 install(TARGETS iselts BUNDLE DESTINATION . RUNTIME DESTINATION bin)

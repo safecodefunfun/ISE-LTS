@@ -57,7 +57,8 @@ if (-not $NoTools) {
         $candidates = @()
         $cmd = (Get-Command silinx-fpga -ErrorAction SilentlyContinue).Source
         if ($cmd) { $candidates += Join-Path (Split-Path $cmd -Parent) "node_modules\silinx-fpga" }
-        $npmGlobal = (& npm prefix -g 2>$null)
+        $npmGlobal = $null
+        try { $npmGlobal = (& npm prefix -g 2>$null) } catch {}
         if ($npmGlobal) { $candidates += Join-Path $npmGlobal "node_modules\silinx-fpga" }
         $candidates += "$env:APPDATA\npm\node_modules\silinx-fpga"
         foreach ($c in $candidates) { if (Test-Path (Join-Path $c 'package.json')) { $SilinxPkg = $c; break } }

@@ -27,13 +27,22 @@ void WaveformWidget::setDark(bool dark)
 
 QString WaveformWidget::valueAt(const VcdSignal &sig, quint64 t) const
 {
-    QString val = sig.width > 1 ? QString(sig.width, 'x') : QStringLiteral("x");
-    for (const auto &c : sig.changes) {
-        if (c.first > t)
-            break;
-        val = c.second;
+    if (sig.changes.isEmpty())
+        return sig.width > 1 ? QString(sig.width, 'x') : QStringLiteral("x");
+    int lo = 0, hi = sig.changes.size() - 1;
+    int result = -1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (sig.changes[mid].first <= t) {
+            result = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
     }
-    return val;
+    if (result < 0)
+        return sig.width > 1 ? QString(sig.width, 'x') : QStringLiteral("x");
+    return sig.changes[result].second;
 }
 
 void WaveformWidget::paintEvent(QPaintEvent *)
@@ -97,9 +106,21 @@ void WaveformWidget::paintEvent(QPaintEvent *)
             QString prev = valueAt(sig, quint64(m_viewStart));
             int prevX = int(xOf(m_viewStart));
             int prevY = prev == "1" ? hi : lo;
-            for (const auto &c : sig.changes) {
-                if (c.first < m_viewStart)
-                    continue;
+            int startIdx = 0;
+            {
+                int sLo = 0, sHi = sig.changes.size() - 1;
+                while (sLo <= sHi) {
+                    int sMid = (sLo + sHi) / 2;
+                    if (sig.changes[sMid].first >= quint64(m_viewStart)) {
+                        startIdx = sMid;
+                        sHi = sMid - 1;
+                    } else {
+                        sLo = sMid + 1;
+                    }
+                }
+            }
+            for (int i = startIdx; i < sig.changes.size(); ++i) {
+                const auto &c = sig.changes[i];
                 if (c.first > m_viewEnd)
                     break;
                 const int cx = int(xOf(c.first));
@@ -115,9 +136,21 @@ void WaveformWidget::paintEvent(QPaintEvent *)
             p.setPen(QPen(bus, 1.4));
             QString prev = valueAt(sig, quint64(m_viewStart));
             int prevX = int(xOf(m_viewStart));
-            for (const auto &c : sig.changes) {
-                if (c.first < m_viewStart)
-                    continue;
+            int startIdx = 0;
+            {
+                int sLo = 0, sHi = sig.changes.size() - 1;
+                while (sLo <= sHi) {
+                    int sMid = (sLo + sHi) / 2;
+                    if (sig.changes[sMid].first >= quint64(m_viewStart)) {
+                        startIdx = sMid;
+                        sHi = sMid - 1;
+                    } else {
+                        sLo = sMid + 1;
+                    }
+                }
+            }
+            for (int i = startIdx; i < sig.changes.size(); ++i) {
+                const auto &c = sig.changes[i];
                 if (c.first > m_viewEnd)
                     break;
                 const int cx = int(xOf(c.first));

@@ -3,7 +3,6 @@
 #include <QFile>
 #include <QHash>
 #include <QRegularExpression>
-#include <QTextStream>
 
 namespace VcdParser {
 
@@ -11,35 +10,30 @@ VcdData parse(const QString &path, int maxChangesPerSignal)
 {
     VcdData data;
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (!f.open(QIODevice::ReadOnly))
         return data;
-    QTextStream in(&f);
+    const QByteArray raw = f.readAll();
+    f.close();
+    const QString content = QString::fromUtf8(raw);
 
     QHash<QString, QVector<int>> idIndex;
     QStringList scopeStack;
-    QString token;
     quint64 curTime = 0;
     bool headerDone = false;
 
+    int pos = 0;
+    const int len = content.size();
+
     auto readToken = [&]() -> QString {
-        while (!in.atEnd()) {
-            const QChar c = in.read(1).at(0);
-            if (c.isSpace()) {
-                if (!token.isEmpty()) {
-                    QString t = token;
-                    token.clear();
-                    return t;
-                }
-            } else {
-                token.append(c);
-            }
-        }
-        QString t = token;
-        token.clear();
-        return t;
+        QString token;
+        while (pos < len && content[pos].isSpace())
+            ++pos;
+        while (pos < len && !content[pos].isSpace())
+            token.append(content[pos++]);
+        return token;
     };
 
-    while (!in.atEnd()) {
+    while (pos < len) {
         const QString t = readToken();
         if (t.isEmpty())
             continue;
@@ -73,7 +67,7 @@ VcdData parse(const QString &path, int maxChangesPerSignal)
         }
         if (t == "$timescale") {
             QString acc;
-            while (!in.atEnd()) {
+            while (pos < len) {
                 const QString x = readToken();
                 if (x == "$end")
                     break;
@@ -94,7 +88,7 @@ VcdData parse(const QString &path, int maxChangesPerSignal)
             continue;
         }
         if (t.startsWith("$")) {
-            while (!in.atEnd()) {
+            while (pos < len) {
                 const QString x = readToken();
                 if (x == "$end")
                     break;

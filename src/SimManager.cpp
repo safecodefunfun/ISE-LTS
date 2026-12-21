@@ -3,10 +3,12 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QtConcurrent>
 
 SimManager::SimManager(QObject *parent) : QObject(parent) {}
 
@@ -223,10 +225,17 @@ void SimManager::runVvp(const QString &vvp, const QString &binDir, const QString
             emit simFinished(false, tr("仿真完成但未生成波形文件"));
             return;
         }
-        const VcdData data = VcdParser::parse(vcdPath);
-        emit waveformReady(data);
-        emit simFinished(true, tr("仿真完成：%1 个信号，时长 %2")
-                         .arg(data.vars.size()).arg(data.endTime));
+        auto *watcher = new QFutureWatcher<VcdData>(this);
+        connect(watcher, &QFutureWatcher<VcdData>::finished, this, [this, watcher]() {
+            const VcdData data = watcher->result();
+            watcher->deleteLater();
+            emit waveformReady(data);
+            emit simFinished(true, tr("仿真完成：%1 个信号，时长 %2")
+                             .arg(data.vars.size()).arg(data.endTime));
+        });
+        watcher->setFuture(QtConcurrent::run([vcdPath]() {
+            return VcdParser::parse(vcdPath);
+        }));
     });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) {
@@ -308,9 +317,16 @@ void SimManager::simulateVhdl(const ProjectData &project, const QString &ghdlPat
                     emit simFinished(false, tr("VHDL 仿真运行失败（退出码 %1）").arg(code3));
                     return;
                 }
-                const VcdData data = VcdParser::parse(m_vcdPath);
-                emit waveformReady(data);
-                emit simFinished(true, tr("VHDL 仿真完成：%1 个信号").arg(data.vars.size()));
+                auto *watcher = new QFutureWatcher<VcdData>(this);
+                connect(watcher, &QFutureWatcher<VcdData>::finished, this, [this, watcher]() {
+                    const VcdData data = watcher->result();
+                    watcher->deleteLater();
+                    emit waveformReady(data);
+                    emit simFinished(true, tr("VHDL 仿真完成：%1 个信号").arg(data.vars.size()));
+                });
+                watcher->setFuture(QtConcurrent::run([vcdPath = m_vcdPath]() {
+                    return VcdParser::parse(vcdPath);
+                }));
             });
         });
     });
